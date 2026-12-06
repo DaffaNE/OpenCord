@@ -1,7 +1,7 @@
 """Application-wide immutable values."""
 
 APP_NAME = "OpenCord"
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.1.1"
 
 DEFAULT_TIMEOUT_SECONDS = 300
 DEFAULT_CHUNK_SIZE = 1900

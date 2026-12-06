@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en" data-type="software">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenCord — the Discord bridge for OpenCode</title>
+<meta name="description" content="OpenCord is an open-source gateway between Discord and the OpenCode CLI. Mention the bot or send a DM, and it runs a persistent OpenCode session, streams live activity, and replies in a thread.">
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<meta name="theme-color" content="#0a0a0b">
+<meta property="og:type" content="website">
+<meta property="og:title" content="OpenCord — Discord × OpenCode">
+<meta property="og:description" content="Open source bridge between Discord and the OpenCode CLI. Threads, live activity cards, permission buttons, and model fallback.">
+<meta property="og:url" content="https://github.com/DaffaNE/OpenCord">
+<link rel="canonical" href="https://github.com/DaffaNE/OpenCord">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230a0a0b'/%3E%3Cpath d='M12 44V20h8l12 14 12-14h8v24h-8V32L32 46 20 32v12z' fill='%23ff7a3d'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0a0a0b;
+    --ink-2:#121214;
+    --ink-3:#17171a;
+    --paper:#f4f1e8;
+    --muted:#b8b4a8;
+    --orange:#ff7a3d;
+    --cyan:#62e6ef;
+    --discord:#5865f2;
+    --discord-deep:#313338;
+    --discord-panel:#2b2d31;
+    --discord-line:#1e1f22;
+    --line:rgba(244,241,232,.16);
+    --line-strong:rgba(244,241,232,.34);
+    --max:1240px;
+    --pad:clamp(18px,4vw,44px);
+    --display:"Archivo Black","Arial Black",Impact,sans-serif;
+    --body:"Space Grotesk","Segoe UI",system-ui,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;
+    background:var(--ink);
+    color:var(--paper);
+    font-family:var(--body);
+    font-size:17px;
+    line-height:1.65;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  body::after{
+    content:"";
+    position:fixed;
+    inset:0;
+    z-index:90;
+    pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(255,255,255,.022) 0 1px,transparent 1px 4px);
+    mix-blend-mode:screen;
+  }
+  ::selection{background:var(--orange);color:var(--ink)}
+  a{color:inherit}
+  img,svg{max-width:100%}
+  .skip{
+    position:absolute;left:12px;top:-80px;z-index:200;
+    background:var(--orange);color:var(--ink);
+    padding:12px 18px;font-family:var(--mono);font-size:13px;
+    text-decoration:none;font-weight:700;
+  }
+  .skip:focus{top:12px}
+  :focus-visible{outline:3px solid var(--cyan);outline-offset:4px}
+  .wrap{max-width:var(--max);margin:0 auto;padding:0 var(--pad)}
+  .mono{font-family:var(--mono);text-transform:uppercase;letter-spacing:.09em;font-size:12px}
+  .hazard{height:10px;background:repeating-linear-gradient(-45deg,var(--orange) 0 14px,var(--ink) 14px 28px)}
+
+  /* ---------- nav ---------- */
+  .nav{
+    position:sticky;top:0;z-index:80;
+    background:rgba(10,10,11,.9);
+    backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);
+  }
+  .nav-in{
+    display:flex;align-items:center;justify-content:space-between;gap:24px;
+    min-height:70px;
+  }
+  .brand{
+    display:flex;align-items:center;gap:12px;
+    text-decoration:none;
+  }
+  .brand-mark{
+    width:36px;height:36px;display:grid;place-items:center;
+    background:var(--orange);color:var(--ink);
+    font-family:var(--display);font-size:19px;line-height:1;
+  }
+  .brand-name{font-family:var(--display);letter-spacing:-.02em;font-size:21px;text-transform:uppercase}
+  .brand-ver{font-family:var(--mono);font-size:10px;color:var(--orange);border:1px solid var(--line-strong);padding:2px 6px;letter-spacing:.08em}
+  .nav-links{display:flex;align-items:center;gap:28px}
+  .nav-links a{
+    font-family:var(--mono);font-size:12px;text-transform:uppercase;letter-spacing:.1em;
+    text-decoration:none;color:var(--muted);padding:8px 0;
+    border-bottom:2px solid transparent;
+  }
+  .nav-links a:hover{color:var(--paper);border-bottom-color:var(--orange)}
+  .nav-cta{
+    display:inline-flex;align-items:center;gap:8px;
+    background:var(--paper);color:var(--ink) !important;
+    border:2px solid var(--paper) !important;border-bottom-width:2px !important;
+    padding:10px 16px !important;font-weight:700;
+    transition:transform .15s ease,box-shadow .15s ease;
+  }
+  .nav-cta:hover{transform:translate(-2px,-2px);box-shadow:4px 4px 0 var(--orange)}
+  .menu-btn{
+    display:none;background:none;border:2px solid var(--line-strong);
+    color:var(--paper);font-family:var(--mono);font-size:11px;
+    text-transform:uppercase;letter-spacing:.1em;padding:11px 14px;cursor:pointer;
+  }
+
+  /* ---------- hero ---------- */
+  .hero{position:relative;padding:clamp(44px,7vw,86px) 0 clamp(40px,5vw,64px);border-bottom:1px solid var(--line)}
+  .hero::before{
+    content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+    background-image:radial-gradient(rgba(244,241,232,.13) 1px,transparent 1px);
+    background-size:7px 7px;
+    -webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 34%,#000 100%);
+    mask-image:linear-gradient(90deg,transparent 0%,#000 34%,#000 100%);
+    opacity:.5;
+  }
+  .hero-in{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:clamp(28px,5vw,64px);align-items:start}
+  .hero-in>*{min-width:0}
+  .kicker{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+  .kicker span{
+    font-family:var(--mono);font-size:11px;letter-spacing:.11em;text-transform:uppercase;
+    border:1px solid var(--line-strong);padding:5px 9px;color:var(--muted);
+  }
+  .kicker span.hot{background:var(--orange);border-color:var(--orange);color:var(--ink);font-weight:700}
+  h1.hero-title{
+    font-family:var(--display);
+    font-size:clamp(2.9rem,6.6vw,5.9rem);
+    line-height:.84;
+    letter-spacing:-.055em;
+    text-transform:uppercase;
+    margin:0 0 18px;
+    color:var(--paper);
+    text-shadow:9px 9px 0 rgba(255,122,61,.92);
+  }
+  .hero-sub{
+    font-family:var(--body);font-weight:600;
+    font-size:clamp(1.35rem,2.5vw,2rem);
+    line-height:1.15;letter-spacing:-.02em;
+    margin:0 0 18px;max-width:17ch;
+  }
+  .hero-sub em{font-style:normal;color:var(--orange)}
+  .hero-copy{color:var(--muted);max-width:52ch;margin:0 0 28px}
+  .hero-copy strong{color:var(--paper);font-weight:600}
+  .actions{display:flex;flex-wrap:wrap;gap:14px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:10px;
+    min-height:52px;padding:14px 22px;
+    font-family:var(--mono);font-size:13px;font-weight:700;
+    text-transform:uppercase;letter-spacing:.09em;text-decoration:none;
+    border:2px solid var(--paper);color:var(--paper);background:transparent;
+    transition:transform .15s ease,box-shadow .15s ease,background .15s ease,color .15s ease;
+  }
+  .btn:hover{transform:translate(-3px,-3px);box-shadow:5px 5px 0 var(--orange)}
+  .btn:active{transform:translate(0,0);box-shadow:0 0 0 var(--orange)}
+  .btn-primary{background:var(--orange);border-color:var(--orange);color:var(--ink)}
+  .btn-primary:hover{box-shadow:5px 5px 0 var(--paper)}
+  .btn-ghost{border-color:var(--line-strong);color:var(--paper)}
+  .btn svg{width:16px;height:16px;flex:none}
+  .hero-meta{
+    display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:26px;
+    font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);
+  }
+  .hero-meta b{color:var(--orange);font-weight:700}
+  .hero-meta span::before{content:"//";margin-right:8px;color:var(--line-strong)}
+
+  /* ---------- discord mock ---------- */
+  .mock-shell{position:relative}
+  .mock-tag{
+    display:inline-block;background:var(--orange);color:var(--ink);
+    font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.13em;
+    padding:4px 8px;margin-bottom:10px;
+  }
+  .dc{
+    background:var(--discord-deep);
+    border:1px solid #1a1a1d;
+    border-radius:14px;
+    overflow:hidden;
+    box-shadow:12px 12px 0 rgba(255,122,61,.9), 0 30px 70px rgba(0,0,0,.55);
+    color:#dbdee1;
+    font-family:var(--body);
+    font-size:14px;
+    line-height:1.45;
+  }
+  .dc-top{
+    display:flex;align-items:center;gap:12px;
+    padding:12px 16px;background:var(--discord-line);
+    border-bottom:1px solid #0d0d0f;
+    font-family:var(--mono);font-size:11px;letter-spacing:.06em;color:#b5bac1;
+  }
+  .dc-dots{display:flex;gap:5px;margin-right:4px}
+  .dc-dots i{width:8px;height:8px;border-radius:50%;background:#4e5058;display:block}
+  .dc-top .live{margin-left:auto;color:var(--orange);font-weight:700}
+  .dc-body{display:grid;grid-template-columns:56px minmax(0,1fr)}
+  .dc-rail{background:var(--discord-line);padding:14px 0;display:flex;flex-direction:column;align-items:center;gap:12px}
+  .dc-rail i{width:32px;height:32px;border-radius:9px;background:#3b3d44;display:block}
+  .dc-rail i:first-child{background:var(--orange)}
+  .dc-main{padding:18px 16px 20px}
+  .dc-msg{display:grid;grid-template-columns:38px minmax(0,1fr);gap:12px;margin-bottom:16px}
+  .dc-avatar{
+    width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
+    background:#4e5058;color:#fff;font-family:var(--mono);font-size:12px;font-weight:700;
+  }
+  .dc-avatar.bot{background:var(--discord);font-size:11px}
+  .dc-name{font-weight:700;color:#f2f3f5;font-size:13px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .dc-name time{font-weight:400;color:#949ba4;font-size:10px}
+  .dc-bot{
+    background:var(--discord);color:#fff;border-radius:3px;
+    font-family:var(--mono);font-size:8px;letter-spacing:.06em;padding:1px 4px;
+  }
+  .dc-msg p{margin:2px 0 0;color:#dbdee1;font-size:13.5px}
+  .dc-mention{background:rgba(88,101,242,.3);color:#c9cdfb;border-radius:3px;padding:0 3px;font-weight:600}
+  .dc-embed{
+    margin-top:10px;background:var(--discord-panel);
+    border-left:4px solid var(--orange);border-radius:4px;
+    padding:12px 14px 14px;
+  }
+  .dc-embed-head{
+    display:flex;justify-content:space-between;gap:10px;
+    font-family:var(--mono);font-size:9px;letter-spacing:.1em;color:var(--orange);font-weight:700;
+  }
+  .dc-embed-head span{color:#949ba4}
+  .dc-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;margin:10px 0}
+  .dc-grid div{font-family:var(--mono);font-size:9px;color:#949ba4;letter-spacing:.05em;text-transform:uppercase}
+  .dc-grid b{display:block;color:#f2f3f5;font-size:11px;font-weight:600;letter-spacing:0;text-transform:none}
+  .dc-log{
+    background:#232428;border-radius:4px;padding:8px 10px;
+    font-family:var(--mono);font-size:9.5px;line-height:1.7;color:#a3a6aa;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .dc-log span{color:var(--orange);margin-right:5px}
+  .dc-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .dc-actions span{
+    font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:.06em;
+    padding:5px 9px;border-radius:3px;background:#4e5058;color:#fff;text-transform:uppercase;
+  }
+  .dc-actions .ok{background:#248046}
+  .dc-actions .no{background:#da373c}
+  .hero-side{
+    display:flex;flex-direction:column;gap:10px;margin-top:16px;
+  }
+  .hero-side span{
+    font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);
+    display:flex;align-items:center;gap:8px;
+  }
+  .hero-side span::before{content:"";width:18px;height:2px;background:var(--orange);display:block}
+
+  /* ---------- section chrome ---------- */
+  .band{background:var(--ink);border-bottom:1px solid var(--line);position:relative}
+  .band.alt{background:var(--ink-2)}
+  .sec{padding:clamp(56px,8vw,104px) 0}
+  .sec-head{display:flex;align-items:baseline;gap:18px;margin-bottom:38px;border-bottom:2px solid var(--line);padding-bottom:18px}
+  .sec-num{
+    font-family:var(--mono);font-size:12px;font-weight:700;color:var(--orange);
+    letter-spacing:.1em;flex:none;
+  }
+  .sec-head h2{
+    font-family:var(--display);font-size:clamp(1.9rem,4.2vw,3.5rem);
+    line-height:.92;letter-spacing:-.035em;text-transform:uppercase;margin:0;
+  }
+  .sec-head .rule{flex:1;height:1px;background:var(--line);align-self:center}
+  .sec-head .tag{
+    font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--muted);
+    border:1px solid var(--line);padding:4px 8px;text-transform:uppercase;flex:none;
+  }
+
+  /* ---------- what ---------- */
+  .what-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(30px,5vw,68px);align-items:start}
+  .lede{font-size:clamp(1.15rem,1.9vw,1.4rem);line-height:1.5;color:var(--paper);margin:0 0 20px;max-width:46ch}
+  .what-grid p{color:var(--muted);max-width:54ch}
+  .fact-list{list-style:none;margin:26px 0 0;padding:0;display:grid;gap:0;border-top:1px solid var(--line)}
+  .fact-list li{
+    display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;
+    padding:14px 0;border-bottom:1px solid var(--line);
+    color:var(--muted);font-size:15px;
+  }
+  .fact-list b{display:block;color:var(--paper);font-weight:600;margin-bottom:1px}
+  .fact-list .mark{font-family:var(--mono);font-size:11px;color:var(--orange);padding-top:3px}
+  .flow{
+    border:2px solid var(--line-strong);background:var(--ink-3);
+    padding:clamp(18px,3vw,28px);
+    display:grid;gap:12px;
+    box-shadow:10px 10px 0 rgba(244,241,232,.08);
+  }
+  .flow-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;margin-bottom:4px}
+  .flow-row{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:stretch;gap:8px}
+  .flow-node{border:1px solid var(--line-strong);padding:12px 10px;background:var(--ink);min-width:0}
+  .flow-node.accent{border-color:var(--orange);box-shadow:4px 4px 0 var(--orange)}
+  .flow-node .ft{font-family:var(--mono);font-size:8px;letter-spacing:.12em;color:var(--muted);display:block;margin-bottom:5px}
+  .flow-node strong{font-family:var(--display);font-size:clamp(.8rem,1.5vw,1rem);letter-spacing:-.01em;display:block;line-height:1}
+  .flow-node small{display:block;font-family:var(--mono);font-size:8.5px;color:var(--muted);margin-top:6px;letter-spacing:.02em}
+  .flow-node.accent .ft{color:var(--orange)}
+  .flow-arrow{display:grid;place-items:center;color:var(--orange);font-family:var(--mono);font-size:16px}
+  .flow-store{
+    border:1px dashed var(--line-strong);padding:10px 12px;
+    font-family:var(--mono);font-size:9px;letter-spacing:.08em;color:var(--muted);
+    display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;text-transform:uppercase;
+  }
+  .flow-store b{color:var(--paper);font-weight:700}
+  .source-link{
+    display:inline-flex;align-items:center;gap:8px;margin-top:20px;
+    font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.08em;
+    text-transform:uppercase;color:var(--orange);text-decoration:none;
+    border-bottom:2px solid var(--orange);padding-bottom:4px;
+  }
+  .source-link:hover{color:var(--paper);border-color:var(--paper)}
+
+  /* ---------- features ---------- */
+  .feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+  .feature{
+    background:var(--ink);padding:clamp(20px,3vw,30px);
+    display:flex;flex-direction:column;gap:12px;min-height:100%;
+    transition:background .18s ease,transform .18s ease,box-shadow .18s ease;
+    position:relative;
+  }
+  .feature::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(135deg,rgba(255,122,61,.06),transparent 42%);
+    opacity:0;transition:opacity .18s ease;
+  }
+  .feature:hover{background:var(--ink-3);transform:translateY(-2px);box-shadow:inset 0 3px 0 var(--orange);z-index:1}
+  .feature:hover::after{opacity:1}
+  .feature .num{font-family:var(--mono);font-size:10px;color:var(--orange);letter-spacing:.1em}
+  .feature svg{width:30px;height:30px;stroke:var(--paper);fill:none;stroke-width:1.7;stroke-linecap:square;stroke-linejoin:miter}
+  .feature h3{font-family:var(--body);font-size:18px;font-weight:700;letter-spacing:-.01em;margin:0;color:var(--paper)}
+  .feature p{margin:0;font-size:14.5px;color:var(--muted);line-height:1.6}
+
+  /* ---------- steps ---------- */
+  .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,3vw,34px)}
+  .step{position:relative;padding-top:22px;border-top:2px solid var(--line-strong)}
+  .step .big{
+    font-family:var(--display);font-size:clamp(3.4rem,7vw,6rem);line-height:.8;
+    color:transparent;-webkit-text-stroke:2px var(--line-strong);
+    display:block;margin-bottom:10px;letter-spacing:-.05em;
+  }
+  .step:hover .big{-webkit-text-stroke-color:var(--orange)}
+  .step h3{font-size:19px;margin:0 0 8px;font-weight:700;letter-spacing:-.01em}
+  .step p{margin:0;color:var(--muted);font-size:15px;max-width:34ch}
+  .step .cmd{
+    display:inline-block;margin-top:12px;font-family:var(--mono);font-size:10px;
+    color:var(--orange);border:1px solid var(--line-strong);padding:3px 7px;letter-spacing:.05em;
+  }
+
+  /* ---------- install ---------- */
+  .install-grid{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:clamp(28px,5vw,60px);align-items:start}
+  .install-copy p{color:var(--muted);max-width:48ch}
+  .req{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+  .req span{
+    font-family:var(--mono);font-size:10px;letter-spacing:.07em;text-transform:uppercase;
+    border:1px solid var(--line-strong);padding:6px 9px;color:var(--muted);
+  }
+  .req span b{color:var(--orange);font-weight:700}
+  .note{
+    margin-top:22px;border-left:3px solid var(--cyan);padding:10px 0 10px 14px;
+    color:var(--muted);font-size:14px;
+  }
+  .note b{color:var(--paper)}
+  .terminal{border:2px solid var(--line-strong);background:#0d0d0f;box-shadow:10px 10px 0 rgba(255,122,61,.18)}
+  .term-bar{
+    display:flex;align-items:center;gap:8px;padding:10px 14px;
+    border-bottom:1px solid var(--line);background:var(--ink-3);
+    font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;
+  }
+  .term-bar i{width:7px;height:7px;border-radius:50%;background:#4e5058;display:block}
+  .term-bar .copy{
+    margin-left:auto;background:none;border:1px solid var(--line-strong);color:var(--paper);
+    font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.08em;
+    padding:5px 9px;cursor:pointer;min-height:32px;
+  }
+  .term-bar .copy:hover{border-color:var(--orange);color:var(--orange)}
+  pre{
+    margin:0;padding:clamp(16px,3vw,24px);overflow-x:auto;
+    font-family:var(--mono);font-size:clamp(11.5px,1.5vw,13.5px);line-height:1.95;color:#e6e4dc;
+  }
+  pre .c{color:#6f6c64}
+  pre .p{color:var(--orange)}
+  .term-foot{
+    border-top:1px solid var(--line);padding:9px 14px;
+    font-family:var(--mono);font-size:9.5px;color:var(--muted);letter-spacing:.06em;
+    display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;text-transform:uppercase;
+  }
+
+  /* ---------- cta ---------- */
+  .cta{
+    background:var(--orange);color:var(--ink);border-bottom:1px solid var(--ink);
+    padding:clamp(48px,7vw,84px) 0;position:relative;overflow:hidden;
+  }
+  .cta::before{
+    content:"OPENCORD";position:absolute;right:-2%;top:50%;transform:translateY(-50%);
+    font-family:var(--display);font-size:clamp(6rem,20vw,17rem);line-height:.7;
+    color:transparent;-webkit-text-stroke:2px rgba(10,10,11,.16);
+    pointer-events:none;white-space:nowrap;letter-spacing:-.05em;
+  }
+  .cta-in{position:relative;z-index:1;display:flex;align-items:flex-end;justify-content:space-between;gap:30px;flex-wrap:wrap}
+  .cta h2{
+    font-family:var(--display);font-size:clamp(2.2rem,6vw,4.6rem);
+    line-height:.88;letter-spacing:-.045em;text-transform:uppercase;margin:0 0 10px;max-width:15ch;
+  }
+  .cta p{margin:0;font-family:var(--mono);font-size:11px;letter-spacing:.09em;text-transform:uppercase}
+  .cta .actions{flex:none}
+  .cta .btn{border-color:var(--ink);color:var(--ink)}
+  .cta .btn:hover{box-shadow:5px 5px 0 var(--paper)}
+  .cta .btn-primary{background:var(--ink);color:var(--orange);border-color:var(--ink)}
+  .cta .btn-primary:hover{box-shadow:5px 5px 0 var(--paper)}
+
+  /* ---------- footer ---------- */
+  .footer{background:var(--ink);padding:clamp(40px,5vw,60px) 0 26px}
+  .foot-top{display:grid;grid-template-columns:1.3fr .7fr .7fr;gap:clamp(24px,4vw,48px);padding-bottom:34px;border-bottom:1px solid var(--line)}
+  .foot-brand .brand-name{font-size:26px}
+  .foot-brand p{color:var(--muted);font-size:14px;max-width:38ch;margin:12px 0 0}
+  .foot-col h3{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 12px;font-weight:700}
+  .foot-col a{
+    display:block;text-decoration:none;color:var(--paper);font-size:14px;
+    padding:5px 0;border-bottom:1px solid transparent;width:fit-content;
+  }
+  .foot-col a:hover{color:var(--orange);border-bottom-color:var(--orange)}
+  .foot-bottom{
+    display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;
+    padding-top:20px;font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;
+    color:#7d7a71;text-transform:uppercase;line-height:1.7;
+  }
+  .foot-bottom p{margin:0;max-width:68ch}
+
+  /* ---------- responsive ---------- */
+  @media (max-width:1024px){
+    .hero-in{grid-template-columns:1fr;gap:42px}
+    .hero-sub{max-width:24ch}
+    .dc{max-width:620px}
+    .what-grid,.install-grid{grid-template-columns:1fr}
+    .feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .foot-top{grid-template-columns:1fr 1fr}
+    .foot-brand{grid-column:1 / -1}
+  }
+  @media (max-width:820px){
+    .nav-links{
+      display:none;position:absolute;top:70px;left:0;right:0;
+      background:var(--ink);border-bottom:1px solid var(--line);
+      padding:18px var(--pad) 24px;flex-direction:column;align-items:stretch;gap:0;
+    }
+    .nav-links.open{display:flex}
+    .nav-links a{padding:14px 0;border-bottom:1px solid var(--line);min-height:44px}
+    .nav-links .nav-cta{margin-top:14px;border-bottom:2px solid var(--paper) !important;align-self:flex-start}
+    .menu-btn{display:inline-block}
+    .steps{grid-template-columns:1fr}
+    .step{padding-top:16px}
+  }
+  @media (max-width:640px){
+    body{font-size:16px}
+    .feature-grid{grid-template-columns:1fr}
+    .hero-title{text-shadow:6px 6px 0 rgba(255,122,61,.92)}
+    .flow-row{grid-template-columns:1fr;gap:6px}
+    .flow-arrow{transform:rotate(90deg);height:18px}
+    .actions .btn{width:100%}
+    .cta .actions{width:100%}
+    .foot-top{grid-template-columns:1fr}
+    .dc-body{grid-template-columns:44px minmax(0,1fr)}
+    .dc-main{padding:14px 12px 16px}
+    .dc-grid{grid-template-columns:1fr 1fr}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{animation:none !important;transition:none !important}
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="#top" aria-label="OpenCord home">
+      <span class="brand-mark" aria-hidden="true">O</span>
+      <span class="brand-name">OpenCord</span>
+      <span class="brand-ver">v0.1.1</span>
+    </a>
+    <nav class="nav-links" id="nav-links" aria-label="Main">
+      <a href="#what">What it is</a>
+      <a href="#features">Features</a>
+      <a href="#flow">Flow</a>
+      <a href="#install">Install</a>
+      <a class="nav-cta" href="https://github.com/DaffaNE/OpenCord" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+    </nav>
+    <button class="menu-btn" id="menu-btn" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
+  </div>
+</header>
+
+<div class="hazard" aria-hidden="true"></div>
+
+<main id="main">
+  <section class="hero" id="top">
+    <div class="wrap hero-in">
+      <div>
+        <div class="kicker">
+          <span class="hot">Open source</span>
+          <span>MIT license</span>
+          <span>Discord × OpenCode</span>
+        </div>
+        <h1 class="hero-title">OpenCord</h1>
+        <p class="hero-sub">Turn Discord messages into <em>OpenCode sessions.</em></p>
+        <p class="hero-copy">
+          OpenCord is a small, open-source gateway between a Discord bot and the
+          <strong>OpenCode CLI</strong>. Mention it in a channel or send a DM. It opens a
+          thread, runs the prompt in a persistent session, streams live activity, and
+          posts the answer back where the conversation started.
+        </p>
+        <div class="actions">
+          <a class="btn btn-primary" href="https://github.com/DaffaNE/OpenCord" target="_blank" rel="noopener noreferrer">
+            Get it on GitHub
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" fill="currentColor"/></svg>
+          </a>
+          <a class="btn btn-ghost" href="#what">See what it does</a>
+        </div>
+        <div class="hero-meta">
+          <span><b>126</b> unit tests</span>
+          <span>Python <b>3.10+</b></span>
+          <span><b>0</b> changes to your OpenCode install</span>
+        </div>
+      </div>
+
+      <div class="mock-shell">
+        <span class="mock-tag">Live from a thread</span>
+        <div class="dc" role="img" aria-label="Mock Discord window: a user mentions OpenCord, the bot opens a thread, posts a live activity card with model and logs, and shows approve, deny and cancel buttons.">
+          <div aria-hidden="true">
+            <div class="dc-top">
+              <span class="dc-dots"><i></i><i></i><i></i></span>
+              <span># general</span>
+              <span class="live">● live</span>
+            </div>
+            <div class="dc-body">
+              <aside class="dc-rail"><i></i><i></i><i></i><i></i></aside>
+              <div class="dc-main">
+                <div class="dc-msg">
+                  <div class="dc-avatar">P</div>
+                  <div>
+                    <div class="dc-name">phaeton <time>today at 21:04</time></div>
+                    <p><span class="dc-mention">@OpenCord</span> summarize the repo and list the open issues</p>
+                  </div>
+                </div>
+                <div class="dc-msg">
+                  <div class="dc-avatar bot">OC</div>
+                  <div>
+                    <div class="dc-name">OpenCord <span class="dc-bot">BOT</span></div>
+                    <p>On it. Opening a thread and starting a session.</p>
+                    <div class="dc-embed">
+                      <div class="dc-embed-head">LIVE ACTIVITY <span>00:12</span></div>
+                      <div class="dc-grid">
+                        <div>MODEL<b>opencode/big-pickle</b></div>
+                        <div>EFFORT<b>medium</b></div>
+                      </div>
+                      <div class="dc-log"><span>›</span> reading repo tree<br><span>›</span> scanning 62 files<br><span>›</span> drafting the summary</div>
+                      <div class="dc-actions"><span class="ok">Approve</span><span class="no">Deny</span><span>Cancel</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="hero-side" aria-hidden="true">
+          <span>Thread-aware by default</span>
+          <span>Runs the CLI you already configured</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band alt" id="what">
+    <div class="wrap sec">
+      <div class="sec-head">
+        <span class="sec-num">01 /</span>
+        <h2>What it is</h2>
+        <span class="rule" aria-hidden="true"></span>
+        <span class="tag">The bridge</span>
+      </div>
+      <div class="what-grid">
+        <div>
+          <p class="lede">A thin bridge, not another chatbot platform.</p>
+          <p>
+            OpenCord sits between Discord and the OpenCode CLI you already run. It does not
+            host models and it does not touch your OpenCode installation. It receives
+            Discord messages, creates or reuses a session in your configured working
+            directory, waits for the turn to finish, and sends the reply back.
+          </p>
+          <p>
+            The whole project is open source, small enough to read in an afternoon, and
+            built from adapters, services, and plain dataclasses.
+          </p>
+          <ul class="fact-list">
+            <li><span class="mark">→</span><span><b>Your machine, your models.</b>Uses the OpenCode executable and working directory from your config.</span></li>
+            <li><span class="mark">→</span><span><b>One session per conversation.</b>Threads, channels, and DMs each keep their own context.</span></li>
+            <li><span class="mark">→</span><span><b>Nothing hidden.</b>Every line of source, test, and issue lives on GitHub.</span></li>
+          </ul>
+          <a class="source-link" href="https://github.com/DaffaNE/OpenCord" target="_blank" rel="noopener noreferrer">Read the source on GitHub <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="flow" aria-label="Request flow from Discord to OpenCode">
+          <span class="flow-label">Request path</span>
+          <div class="flow-row">
+            <div class="flow-node">
+              <span class="ft">Input</span>
+              <strong>Discord</strong>
+              <small>mention / DM</small>
+            </div>
+            <div class="flow-arrow" aria-hidden="true">→</div>
+            <div class="flow-node accent">
+              <span class="ft">Core</span>
+              <strong>OpenCord</strong>
+              <small>thread + lock</small>
+            </div>
+            <div class="flow-arrow" aria-hidden="true">→</div>
+            <div class="flow-node">
+              <span class="ft">Run</span>
+              <strong>OpenCode</strong>
+              <small>CLI session</small>
+            </div>
+          </div>
+          <div class="flow-store"><span>Session store</span><b>sessions.json · atomic write</b></div>
+          <div class="flow-store"><span>Transport</span><b>OpenCode HTTP API</b></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="features">
+    <div class="wrap sec">
+      <div class="sec-head">
+        <span class="sec-num">02 /</span>
+        <h2>Built for long runs</h2>
+        <span class="rule" aria-hidden="true"></span>
+        <span class="tag">Features</span>
+      </div>
+      <div class="feature-grid">
+        <article class="feature">
+          <span class="num">[ 01 ]</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9h8M8 12h5"/></svg>
+          <h3>Thread-first</h3>
+          <p>The first mention opens a thread named after the prompt. Follow-ups keep the same context and the same session.</p>
+        </article>
+        <article class="feature">
+          <span class="num">[ 02 ]</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-5 3 10 2-5h7"/></svg>
+          <h3>Live activity card</h3>
+          <p>A Discord embed refreshes every five seconds with the model, reasoning effort, elapsed time, and recent logs.</p>
+        </article>
+        <article class="feature">
+          <span class="num">[ 03 ]</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 3 8.4 7 10 4-1.6 7-5.6 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>
+          <h3>Permission buttons</h3>
+          <p>Approve or reject an OpenCode permission request straight from the card. No terminal switching.</p>
+        </article>
+        <article class="feature">
+          <span class="num">[ 04 ]</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg>
+          <h3>Model fallback</h3>
+          <p>If the primary model fails, OpenCord retries the turn on the configured fallback model and reports which one answered.</p>
+        </article>
+        <article class="feature">
+          <span class="num">[ 05 ]</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/><path d="M18 10v8M15 13l3 3 3-3" transform="translate(-2 0)"/></svg>
+          <h3>Discord-safe replies</h3>
+          <p>Long answers split below the 2,000-character limit. Chunk size stays configurable.</p>
+        </article>
+        <article class="feature">
+          <span class="num">[ 06 ]</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          <h3>Guardrails</h3>
+          <p>Optional user allowlist, secret redaction in logs, and one lock per conversation so runs never overlap.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="band alt" id="flow">
+    <div class="wrap sec">
+      <div class="sec-head">
+        <span class="sec-num">03 /</span>
+        <h2>How a run works</h2>
+        <span class="rule" aria-hidden="true"></span>
+        <span class="tag">Flow</span>
+      </div>
+      <div class="steps">
+        <article class="step">
+          <span class="big" aria-hidden="true">01</span>
+          <h3>Mention or DM</h3>
+          <p>Write <strong>@OpenCord</strong> in a channel, or send a direct message. The bot checks the allowlist and cleans the prompt.</p>
+          <span class="cmd">@OpenCord explain this repo</span>
+        </article>
+        <article class="step">
+          <span class="big" aria-hidden="true">02</span>
+          <h3>The session runs</h3>
+          <p>OpenCord opens a thread, starts or reuses an OpenCode session, and updates the activity card while it works.</p>
+          <span class="cmd">session · lock · poll</span>
+        </article>
+        <article class="step">
+          <span class="big" aria-hidden="true">03</span>
+          <h3>The answer lands</h3>
+          <p>The reply is formatted, split if needed, and posted in the thread. The session stays ready for the next message.</p>
+          <span class="cmd">reply · thread · done</span>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="install">
+    <div class="wrap sec">
+      <div class="sec-head">
+        <span class="sec-num">04 /</span>
+        <h2>Install</h2>
+        <span class="rule" aria-hidden="true"></span>
+        <span class="tag">Five commands</span>
+      </div>
+      <div class="install-grid">
+        <div class="install-copy">
+          <p class="lede">Clone it. Point it at a folder. Bring your own bot token.</p>
+          <p>
+            OpenCord runs on Python 3.10 or newer and talks to the OpenCode CLI you
+            already have. Copy <code>.env.example</code> to <code>.env</code>, set the
+            token and paths, then start the gateway.
+          </p>
+          <div class="req">
+            <span>Python <b>3.10+</b></span>
+            <span>OpenCode CLI <b>v2</b></span>
+            <span>Message Content <b>Intent</b></span>
+            <span>Bot <b>token</b></span>
+          </div>
+          <p class="note"><b>Your OpenCode installation stays untouched.</b> OpenCord calls the existing CLI and uses the working directory from your config.</p>
+        </div>
+        <div class="terminal">
+          <div class="term-bar">
+            <i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i>
+            <span>bash · setup</span>
+            <button class="copy" id="copy-btn" type="button" aria-describedby="copy-status">Copy</button>
+          </div>
+          <pre id="install-cmd"><span class="c"># clone and install</span>
+<span class="p">$</span> git clone https://github.com/DaffaNE/OpenCord.git
+<span class="p">$</span> cd OpenCord
+<span class="p">$</span> python -m venv .venv
+<span class="p">$</span> .venv\Scripts\activate
+<span class="p">$</span> pip install -e ".[dev]"
+
+<span class="c"># configure and run</span>
+<span class="p">$</span> cp .env.example .env
+<span class="p">$</span> python -m opencord</pre>
+          <div class="term-foot">
+            <span>MIT licensed</span>
+            <span id="copy-status" role="status" aria-live="polite">Ready</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta">
+    <div class="wrap cta-in">
+      <div>
+        <h2>Put it in your server</h2>
+        <p>Open source · MIT · contributions welcome</p>
+      </div>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/DaffaNE/OpenCord" target="_blank" rel="noopener noreferrer">Star on GitHub ↗</a>
+        <a class="btn" href="https://github.com/DaffaNE/OpenCord/releases" target="_blank" rel="noopener noreferrer">Release notes</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="foot-top">
+      <div class="foot-brand">
+        <a class="brand" href="#top" aria-label="OpenCord home">
+          <span class="brand-mark" aria-hidden="true">O</span>
+          <span class="brand-name">OpenCord</span>
+        </a>
+        <p>An open-source bridge between Discord and the OpenCode CLI. Built to keep the terminal close and the conversation closer.</p>
+      </div>
+      <div class="foot-col">
+        <h3>Project</h3>
+        <a href="https://github.com/DaffaNE/OpenCord" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/DaffaNE/OpenCord/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/DaffaNE/OpenCord/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a>
+        <a href="https://github.com/DaffaNE/OpenCord/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">License</a>
+      </div>
+      <div class="foot-col">
+        <h3>On this page</h3>
+        <a href="#what">What it is</a>
+        <a href="#features">Features</a>
+        <a href="#flow">How it works</a>
+        <a href="#install">Install</a>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <p>© <span id="year">2026</span> OpenCord contributors · MIT License</p>
+      <p>Independent open-source project. Discord is a trademark of Discord Inc. This page is not affiliated with or endorsed by Discord Inc.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+  (function () {
+    var menu = document.getElementById("menu-btn");
+    var links = document.getElementById("nav-links");
+    if (menu && links) {
+      menu.addEventListener("click", function () {
+        var open = links.classList.toggle("open");
+        menu.setAttribute("aria-expanded", open ? "true" : "false");
+        menu.textContent = open ? "Close" : "Menu";
+      });
+      links.addEventListener("click", function (event) {
+        if (event.target.tagName === "A") {
+          links.classList.remove("open");
+          menu.setAttribute("aria-expanded", "false");
+          menu.textContent = "Menu";
+        }
+      });
+    }
+
+    var year = document.getElementById("year");
+    if (year) {
+      year.textContent = String(new Date().getFullYear());
+    }
+
+    var copy = document.getElementById("copy-btn");
+    var status = document.getElementById("copy-status");
+    var command = 'git clone https://github.com/DaffaNE/OpenCord.git\ncd OpenCord\npython -m venv .venv\n.venv\\Scripts\\activate\npip install -e ".[dev]"\ncp .env.example .env\npython -m opencord';
+    if (copy && status && navigator.clipboard) {
+      copy.addEventListener("click", function () {
+        navigator.clipboard.writeText(command).then(function () {
+          copy.textContent = "Copied";
+          status.textContent = "Commands copied";
+          window.setTimeout(function () {
+            copy.textContent = "Copy";
+            status.textContent = "Ready";
+          }, 2400);
+        }).catch(function () {
+          status.textContent = "Copy failed - select the text";
+        });
+      });
+    }
+  })();
+</script>
+</body>
+</html>

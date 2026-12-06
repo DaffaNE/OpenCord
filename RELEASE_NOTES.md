@@ -1,5 +1,35 @@
 # Release Notes
 
+## v0.1.1 - Project site and message polish
+
+A small follow-up release. It adds a project landing page, replaces the themed
+error text with neutral wording, and aligns every version string.
+
+### Added
+
+- **Project landing page.** `index.html` is a static, dependency-free page that
+  explains what OpenCord is, shows the Discord activity card and the request
+  flow, and links to the GitHub repository. It is published through GitHub
+  Pages from the repository root.
+- **PHP entry point.** `index.php` serves the same page on PHP-capable hosts.
+  GitHub Pages does not execute PHP, so `index.html` remains the live entry.
+
+### Changed
+
+- Both fallback messages now use neutral, playful text. The previous text
+  referenced a game setting and has been removed from the source and tests.
+- README usage example refers to the bot as `@OpenCord`.
+
+### Fixed
+
+- Version strings in `pyproject.toml`, `config.yaml`, and the config reader
+  fallback now match `APP_VERSION`.
+
+### Compatibility
+
+No API, configuration, or session format changes. Existing installs upgrade
+in place.
+
 ## v0.1.0 - Initial public release
 
 OpenCord is now open source under the MIT license. This is the first public
