@@ -46,9 +46,28 @@ class TestActivityMonitor:
             get_activity=feed,
         )
 
+        async def scenario():
+            await monitor.start("1", "ch:1", "hello", "model")
+            await monitor.finish("ch:1", "done", "model")
+
+        asyncio.run(scenario())
+
+        assert fake_sender.card_edits[0][2].logs == ("🔧 run tests", "💭 thinking")
+
+    def test_start_should_not_replay_previous_activity(self, fake_sender, logger):
+        """A new card opens empty so the previous run cannot leak into it."""
+
+        async def feed(key, limit):
+            return ["🔧 old turn"]
+
+        monitor = ActivityMonitor(
+            fake_sender, logger, _noop, refresh_seconds=60, effort="medium",
+            get_activity=feed,
+        )
+
         asyncio.run(monitor.start("1", "ch:1", "hello", "model"))
 
-        assert fake_sender.cards[0][1].logs == ("🔧 run tests", "💭 thinking")
+        assert fake_sender.cards[0][1].logs == ()
 
     def test_finish_cancelled_renders_cancelled_state(self, fake_sender, logger):
         """A cancelled run renders the cancelled card state."""

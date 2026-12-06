@@ -160,6 +160,69 @@ class TestOpenCodeService:
 
         assert response.session_id == MOCK_SESSION_ID
 
+    def test_recent_activity_should_keep_only_current_turn(
+        self, config, fake_executor, logger, tmp_path, make_execution_result
+    ):
+        """Tool lines from earlier turns are not returned for a new turn."""
+
+        store = SessionStore(tmp_path / "sessions.json")
+        asyncio.run(store.set("ch:1", MOCK_SESSION_ID))
+        fake_executor.queue(
+            "GET",
+            make_execution_result(
+                [
+                    {"id": "idle-2", "type": "idle"},
+                    {
+                        "id": "assistant-2",
+                        "type": "assistant",
+                        "content": [
+                            {
+                                "type": "tool-call",
+                                "tool": "bash",
+                                "title": "run tests",
+                                "state": {"status": "running"},
+                            }
+                        ],
+                    },
+                    {"id": "user-2", "type": "user", "text": "second"},
+                    {
+                        "id": "assistant-1",
+                        "type": "assistant",
+                        "content": [{"type": "text", "text": "old turn"}],
+                    },
+                    {"id": "user-1", "type": "user", "text": "first"},
+                ]
+            ),
+        )
+        service = OpenCodeService(fake_executor, config.opencode, logger, store)
+
+        lines = asyncio.run(service.recent_activity("ch:1"))
+
+        assert lines == ["🔧 run tests [running]"]
+
+    def test_recent_activity_should_be_empty_before_first_prompt(
+        self, config, fake_executor, logger, tmp_path, make_execution_result
+    ):
+        """A session with no user prompt yields no activity lines."""
+
+        store = SessionStore(tmp_path / "sessions.json")
+        asyncio.run(store.set("ch:1", MOCK_SESSION_ID))
+        fake_executor.queue(
+            "GET",
+            make_execution_result(
+                [
+                    {
+                        "id": "assistant-1",
+                        "type": "assistant",
+                        "content": [{"type": "text", "text": "orphan"}],
+                    }
+                ]
+            ),
+        )
+        service = OpenCodeService(fake_executor, config.opencode, logger, store)
+
+        assert asyncio.run(service.recent_activity("ch:1")) == []
+
     def test_wait_reply_should_raise_when_timeout_reaches_zero(
         self, config, fake_executor, logger, tmp_path
     ):

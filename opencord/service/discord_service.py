@@ -11,6 +11,7 @@ from opencord.common.common_constants import (
     DONE_REACTION,
     MENTION_REACTION,
 )
+from opencord.common.common_helpers import build_session_key
 from opencord.common.log_tail import reset_log_key, set_log_key
 from opencord.models.message import Message
 from opencord.service.activity_service import ActivityMonitor
@@ -51,17 +52,23 @@ class DiscordService:
         inquiry = self._messages.normalize(message)
         if not inquiry:
             return
-        key = message.session_key
+        target = self._fallback_target(message)
+        try:
+            target = await self._reply_target(message, inquiry)
+        except Exception as exc:
+            await self._sender.send_message(
+                target, self._messages.format_error(exc)
+            )
+            return
+        key = self._conversation_key(message, target)
         lock = self._locks.setdefault(key, asyncio.Lock())
         async with lock:
             self._cancelled.discard(key)
             self._waiting.discard(key)
             token = set_log_key(key)
             try:
-                target = self._fallback_target(message)
                 try:
                     new_thread = not message.is_dm and not message.thread_id
-                    target = await self._reply_target(message, inquiry)
                     model_prompt = inquiry
                     if new_thread or message.history:
                         model_prompt = self._messages.with_discord_context(
@@ -161,6 +168,20 @@ class DiscordService:
         """Return a safe target for error replies when threading fails."""
 
         return message.thread_id or message.channel_id
+
+    @staticmethod
+    def _conversation_key(message: Message, target: str) -> str:
+        """Return the session key for the reply destination.
+
+        A channel message creates a new Discord thread, so the thread ID is the
+        stable conversation identity. Keying by the parent channel would make
+        every thread in that channel share one OpenCode session and leak
+        activity between them.
+        """
+
+        if message.is_dm:
+            return message.session_key
+        return build_session_key(False, target)
 
     def _should_handle(self, message: Message) -> bool:
         """Return True for DMs and explicit mentions from allowed users."""

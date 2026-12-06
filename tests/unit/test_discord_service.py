@@ -136,7 +136,7 @@ class TestDiscordService:
         async def scenario():
             task = asyncio.create_task(service.handle_message(sample_message))
             await asyncio.sleep(0)
-            await service.request_cancel(sample_message.session_key)
+            await service.request_cancel(f"ch:{MOCK_THREAD_ID}")
             gate.set()
             await task
 
@@ -198,7 +198,7 @@ class TestDiscordService:
             (sample_message.channel_id, sample_message.message_id, "Topic : hey")
         ]
         assert len(opencode.calls) == 1
-        assert opencode.calls[0][0] == sample_message.session_key
+        assert opencode.calls[0][0] == f"ch:{MOCK_THREAD_ID}"
         assert "Discord" in opencode.calls[0][1]
         assert "hey" in opencode.calls[0][1]
 

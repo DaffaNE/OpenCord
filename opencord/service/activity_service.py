@@ -64,7 +64,7 @@ class ActivityMonitor:
             model=model,
             effort=self._effort,
             elapsed_seconds=0,
-            logs=await self._activity_lines(key),
+            logs=(),
         )
         self._states[key] = state
         card_id = await self._sender.create_activity_card(channel_id, state)

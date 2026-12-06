@@ -147,3 +147,18 @@ class TestConcurrency:
         message = make_message(thread_id="thread-1")
 
         assert message.session_key == "ch:thread-1"
+
+    def test_conversation_key_should_use_created_thread(self, sample_message):
+        """A channel trigger is keyed by the thread it creates, not the channel."""
+
+        key = DiscordService._conversation_key(sample_message, "thread-9")
+
+        assert key == "ch:thread-9"
+        assert key != sample_message.session_key
+
+    def test_conversation_key_should_keep_dm_author(self, dm_message):
+        """Direct messages keep their author-scoped key."""
+
+        key = DiscordService._conversation_key(dm_message, dm_message.channel_id)
+
+        assert key == dm_message.session_key

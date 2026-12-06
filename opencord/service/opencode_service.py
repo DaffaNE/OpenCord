@@ -80,7 +80,7 @@ class OpenCodeService:
         self._waiting: set[str] = set()
 
     async def recent_activity(self, key: str, limit: int = 5) -> list[str]:
-        """Return recent tool/thinking lines for a conversation's session."""
+        """Return recent tool/thinking lines for the current turn only."""
 
         session_id = await self._current_session(key)
         if not session_id:
@@ -90,7 +90,21 @@ class OpenCodeService:
         )
         if not result.success or not isinstance(result.data, list):
             return []
-        return extract_activity(result.data, limit)
+        return extract_activity(self._current_turn(result.data), limit)
+
+    @staticmethod
+    def _current_turn(messages: list[Any]) -> list[Any]:
+        """Return the messages newer than the latest user prompt.
+
+        OpenCode returns session messages newest-first and keeps one session
+        per conversation across turns. Reading the whole history would replay
+        tool calls from earlier turns on the live card.
+        """
+
+        for index, item in enumerate(messages):
+            if isinstance(item, dict) and item.get("type") == "user":
+                return list(messages[:index])
+        return []
 
     async def pending_permission(self, key: str) -> Any:
         """Return the raw pending permission data for a session."""
