@@ -44,10 +44,10 @@ ERROR_SERVICE = "SERVICE_ERROR"
 
 NO_REPLY_TEXT = "(No text reply.)"
 FALLBACK_REPLY_TEXT = (
-    "Ehn-nah? (Both models are taking a nap in the Hollow right now, Phaeton - "
-    "please try again in a moment.)"
+    "Oops! Both models are taking a nap right now. "
+    "Please try again in a moment."
 )
 MODEL_UNAVAILABLE_TEXT = (
-    "Ehn-nuh? (The model is out of order in the Hollow, Phaeton - "
-    "please try again in a moment.)"
+    "Oops! The model is unavailable right now. "
+    "Please try again in a moment."
 )

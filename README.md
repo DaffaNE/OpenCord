@@ -170,7 +170,7 @@ opencode:
 
 ## Usage
 
-- In a server channel, mention the bot: `@Eous explain this repo`.
+- In a server channel, mention the bot: `@OpenCord explain this repo`.
 - The bot opens a thread. Continue the conversation there.
 - In a DM, send a message normally.
 - Watch the activity card for logs, elapsed time, and progress.
