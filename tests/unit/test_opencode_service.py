@@ -1,0 +1,206 @@
+"""OpenCode execution orchestration tests."""
+
+import asyncio
+from dataclasses import replace
+
+import pytest
+
+from opencord.common.exceptions import ExecutionError
+from opencord.models.response import ExecutionResult
+from opencord.service.opencode_service import OpenCodeService, SessionStore
+from tests.constants.mock_constants import MOCK_REPLY, MOCK_SESSION_ID
+from tests.constants.test_constants import (
+    EXPECTED_FALLBACK_LABEL,
+    EXPECTED_FALLBACK_TEXT,
+)
+
+pytestmark = [pytest.mark.unit, pytest.mark.service]
+
+
+class TestOpenCodeService:
+    """Session management, polling, and model fallback behavior."""
+
+    @staticmethod
+    def _service(config, executor, logger, tmp_path, **overrides):
+        """Build a service with a temporary session store."""
+
+        settings = replace(config.opencode, **overrides)
+        return OpenCodeService(
+            executor, settings, logger, SessionStore(tmp_path / "sessions.json")
+        )
+
+    def test_process_should_create_session_and_return_reply(
+        self, config, fake_executor, logger, tmp_path, make_execution_result,
+        make_session_messages,
+    ):
+        """A new conversation creates a primary session and returns its reply."""
+
+        fake_executor.queue(
+            "POST",
+            make_execution_result({"id": MOCK_SESSION_ID}),
+            make_execution_result({"id": "msg_user"}),
+        )
+        fake_executor.queue("GET", make_session_messages(MOCK_REPLY))
+        service = self._service(config, fake_executor, logger, tmp_path)
+
+        response = asyncio.run(service.process("ch:1", "hello"))
+
+        assert response.text == MOCK_REPLY
+        assert response.failed is False
+        assert response.session_id == MOCK_SESSION_ID
+
+    def test_process_should_reuse_existing_session(
+        self, config, fake_executor, logger, tmp_path, make_execution_result,
+        make_session_messages,
+    ):
+        """A stored session is reused instead of creating a new one."""
+
+        store = SessionStore(tmp_path / "sessions.json")
+        asyncio.run(store.set("ch:1", MOCK_SESSION_ID))
+        fake_executor.queue("POST", make_execution_result({"id": "msg_user"}))
+        fake_executor.queue("GET", make_session_messages(MOCK_REPLY))
+        service = OpenCodeService(fake_executor, config.opencode, logger, store)
+
+        response = asyncio.run(service.process("ch:1", "hello"))
+
+        assert response.session_id == MOCK_SESSION_ID
+        assert [call[0] for call in fake_executor.calls] == ["POST", "GET"]
+
+    def test_process_should_use_fallback_when_primary_run_fails(
+        self, config, fake_executor, logger, tmp_path, make_execution_result,
+        make_session_messages,
+    ):
+        """A failed primary turn switches to the fallback model."""
+
+        fallback_session = "ses_fallback"
+        fake_executor.queue(
+            "POST",
+            make_execution_result({"id": MOCK_SESSION_ID}),
+            make_execution_result({"id": "msg_user"}),
+            make_execution_result({"id": fallback_session}),
+            make_execution_result({"id": "msg_fallback"}),
+        )
+        fake_executor.queue(
+            "GET",
+            make_session_messages(reply="", failed=True),
+            make_session_messages(MOCK_REPLY, message_id="msg_fallback"),
+        )
+        service = self._service(config, fake_executor, logger, tmp_path)
+
+        response = asyncio.run(service.process("ch:1", "hello"))
+
+        assert response.text == MOCK_REPLY
+        assert response.model_used == EXPECTED_FALLBACK_LABEL
+        assert response.session_id == fallback_session
+
+    def test_process_should_fall_back_when_primary_prompt_fails(
+        self, config, fake_executor, logger, tmp_path, make_execution_result,
+        make_session_messages,
+    ):
+        """A failed prompt request also triggers the fallback model."""
+
+        fake_executor.queue(
+            "POST",
+            make_execution_result({"id": MOCK_SESSION_ID}),
+            ExecutionResult(success=False, error="bad prompt"),
+            make_execution_result({"id": "ses_fallback"}),
+            make_execution_result({"id": "msg_fallback"}),
+        )
+        fake_executor.queue(
+            "GET", make_session_messages(MOCK_REPLY, message_id="msg_fallback")
+        )
+        service = self._service(config, fake_executor, logger, tmp_path)
+
+        response = asyncio.run(service.process("ch:1", "hello"))
+
+        assert response.text == MOCK_REPLY
+        assert response.model_used == EXPECTED_FALLBACK_LABEL
+
+    def test_process_should_use_fallback_text_when_run_fails_without_reply(
+        self, config, fake_executor, logger, tmp_path, make_execution_result,
+        make_session_messages,
+    ):
+        """A failed turn with no assistant text yields a readable fallback."""
+
+        fake_executor.queue(
+            "POST",
+            make_execution_result({"id": MOCK_SESSION_ID}),
+            make_execution_result({"id": "ses_fallback"}),
+            make_execution_result({"id": "msg_fallback"}),
+        )
+        fake_executor.queue(
+            "GET",
+            make_session_messages(reply="", failed=True, message_id="msg_fallback"),
+        )
+        service = self._service(config, fake_executor, logger, tmp_path)
+
+        response = asyncio.run(service.process("ch:1", "hello"))
+
+        assert response.failed is True
+        assert response.text == EXPECTED_FALLBACK_TEXT
+        assert "(No text reply.)" not in response.text
+
+    def test_process_should_create_new_session_when_persistence_disabled(
+        self, config, fake_executor, logger, tmp_path, make_execution_result,
+        make_session_messages,
+    ):
+        """Disabling persistence forces a fresh session every turn."""
+
+        fake_executor.queue(
+            "POST",
+            make_execution_result({"id": MOCK_SESSION_ID}),
+            make_execution_result({"id": "msg_user"}),
+        )
+        fake_executor.queue("GET", make_session_messages(MOCK_REPLY))
+        service = self._service(
+            config, fake_executor, logger, tmp_path, session_persistence=False
+        )
+
+        response = asyncio.run(service.process("ch:1", "hello"))
+
+        assert response.session_id == MOCK_SESSION_ID
+
+    def test_wait_reply_should_raise_when_timeout_reaches_zero(
+        self, config, fake_executor, logger, tmp_path
+    ):
+        """A zero timeout stops polling and raises a service error."""
+
+        service = self._service(config, fake_executor, logger, tmp_path, timeout=0)
+
+        with pytest.raises(ExecutionError):
+            asyncio.run(service._wait_reply("ses_1", "msg_1"))
+
+    def test_extract_reply_should_mark_error_assistant_as_failed(self):
+        """An assistant error result sets the failed flag."""
+
+        messages = [
+            {
+                "type": "assistant",
+                "content": [{"type": "text", "text": "partial"}],
+                "finish": "error",
+            }
+        ]
+
+        text, failed = OpenCodeService._extract_reply(messages, {})
+
+        assert text == "partial"
+        assert failed is True
+
+    def test_process_should_return_placeholder_when_fallback_fails(
+        self, config, fake_executor, logger, tmp_path, make_execution_result
+    ):
+        """A total failure returns a readable placeholder."""
+
+        fake_executor.queue(
+            "POST",
+            make_execution_result({"id": MOCK_SESSION_ID}),
+            ExecutionResult(success=False, error="bad prompt"),
+            make_execution_result({"id": "ses_fallback"}),
+            ExecutionResult(success=False, error="also bad"),
+        )
+        service = self._service(config, fake_executor, logger, tmp_path)
+
+        response = asyncio.run(service.process("ch:1", "hello"))
+
+        assert response.failed is True
+        assert response.text == EXPECTED_FALLBACK_TEXT

@@ -1,0 +1,30 @@
+application:
+  name: OpenCord
+  version: 1.0.0
+  environment: development
+
+discord:
+  bot_token: ${DISCORD_BOT_TOKEN}
+  command_prefix: "!"
+  enabled: true
+  allowed_users: ${DISCORD_ALLOWED_USERS}
+
+opencode:
+  executable: ${OPENCORD_EXECUTABLE}
+  working_directory: ${OPENCORD_WORKING_DIRECTORY}
+  timeout: ${OPENCORD_TIMEOUT}
+  session_persistence: true
+  api_retry_interval: 1
+  reasoning_effort: medium
+  primary_model:
+    provider_id: opencode
+    model_id: Big Pickle
+  fallback_model:
+    provider_id: opencode
+    model_id: iceman-free
+
+gateway:
+  log_level: ${OPENCORD_LOG_LEVEL}
+  auto_reconnect: true
+  log_file: logs/opencord.log
+  chunk_size: ${OPENCORD_CHUNK_SIZE}

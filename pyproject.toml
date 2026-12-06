@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "opencord"
+version = "1.0.0"
+description = "A modular Discord to OpenCode CLI gateway"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "discord.py>=2.4",
+  "PyYAML>=6.0",
+  "python-dotenv>=1.0",
+  "rich>=13.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "pytest-cov>=5.0",
+]
+
+[project.scripts]
+opencord = "opencord.main:main"
+
+[tool.setuptools.packages.find]
+include = ["opencord*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-ra --strict-markers --strict-config"
+markers = [
+  "unit: fast isolated unit tests",
+  "config: configuration layer tests",
+  "adapter: adapter layer tests",
+  "service: service layer tests",
+  "gateway: gateway lifecycle tests",
+  "description(text): human-readable test description",
+]
+
+[tool.coverage.run]
+source = ["opencord"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
