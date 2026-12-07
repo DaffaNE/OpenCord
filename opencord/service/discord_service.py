@@ -7,9 +7,12 @@ import logging
 
 from opencord.client.base_adapter import DiscordSender
 from opencord.common.common_constants import (
+    BUSY_REACTION,
     CANCEL_REACTION,
     DONE_REACTION,
+    FAILED_REACTION,
     MENTION_REACTION,
+    QUEUED_REACTION,
 )
 from opencord.common.common_helpers import build_session_key
 from opencord.common.log_tail import reset_log_key, set_log_key
@@ -62,9 +65,14 @@ class DiscordService:
             return
         key = self._conversation_key(message, target)
         lock = self._locks.setdefault(key, asyncio.Lock())
+        queued = lock.locked()
+        if queued:
+            self._react(message, QUEUED_REACTION)
         async with lock:
             self._cancelled.discard(key)
             self._waiting.discard(key)
+            if queued:
+                self._unreact(message, QUEUED_REACTION)
             token = set_log_key(key)
             try:
                 try:
@@ -91,17 +99,27 @@ class DiscordService:
                         self._react(message, CANCEL_REACTION)
                     elif key in self._waiting or await self._opencode.is_waiting(key):
                         status = "waiting"
+                        self._react(message, BUSY_REACTION)
+                    elif response.failed:
+                        status = "failed"
+                        self._react(message, FAILED_REACTION)
                     else:
-                        status = "failed" if response.failed else "done"
+                        status = "done"
                         self._react(message, DONE_REACTION)
                     self._unreact(message, MENTION_REACTION)
                     if self._activity:
                         await self._activity.finish(
                             key, status, response.model_used or self._model
                         )
-                    chunks = self._messages.chunk(
-                        self._messages.format_response(response.text)
+                    body = self._messages.format_response(response.text)
+                    usage = self._messages.format_usage(
+                        response.input_tokens,
+                        response.output_tokens,
+                        response.cost,
                     )
+                    if usage:
+                        body = f"{body}\n\n{usage}"
+                    chunks = self._messages.chunk(body)
                     for chunk in chunks:
                         await self._sender.send_message(target, chunk)
                     self._logger.info(
@@ -110,6 +128,7 @@ class DiscordService:
                 except Exception as exc:
                     error_text = self._messages.format_error(exc)
                     self._unreact(message, MENTION_REACTION)
+                    self._react(message, FAILED_REACTION)
                     if self._activity:
                         await self._activity.finish(key, "failed", self._model)
                     await self._sender.send_message(target, error_text)

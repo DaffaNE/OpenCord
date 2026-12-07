@@ -153,6 +153,9 @@ class DiscordAdapter(BaseAdapter):
         embed.add_field(
             name="⏱️ Elapsed", value=f"{state.elapsed_seconds}s", inline=True
         )
+        embed.set_footer(
+            text=f"🌿 {state.branch or '-'} · 🤖 {state.model or '-'}"
+        )
         log_text = "\n".join(state.logs) if state.logs else "(no logs yet)"
         embed.add_field(
             name="📋 Latest logs",
@@ -249,6 +252,25 @@ class DiscordAdapter(BaseAdapter):
                 f"could not create activity card: {exc}"
             ) from exc
 
+    @staticmethod
+    def _render_text(state: ActivityState) -> str:
+        """Render a card state as plain text for a fallback message."""
+
+        lines = [
+            state.title,
+            f"Inquiry : {state.prompt}" if state.prompt else "Inquiry :",
+            f"Branch : {state.branch or '-'}",
+            f"Model : {state.model or '-'}",
+            f"Effort : {state.effort or '-'}",
+            f"Elapsed : {state.elapsed_seconds}s",
+        ]
+        if state.logs:
+            lines.append("Latest logs:")
+            lines.extend(state.logs)
+        if state.permission:
+            lines.append(f"Permission required: {state.permission.summary}")
+        return "\n".join(lines)
+
     async def edit_activity_card(
         self, channel_id: str, card_id: str, state: ActivityState
     ) -> None:
@@ -268,6 +290,12 @@ class DiscordAdapter(BaseAdapter):
             )
         except Exception as exc:
             self._logger.warning("Could not edit activity card: %s", exc)
+            try:
+                await self.send_message(channel_id, self._render_text(state))
+            except Exception as send_exc:
+                self._logger.warning(
+                    "Could not repost activity card: %s", send_exc
+                )
 
     @asynccontextmanager
     async def typing(self, channel_id: str) -> AsyncIterator[None]:

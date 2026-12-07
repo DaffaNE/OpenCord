@@ -16,7 +16,7 @@ from opencord.common.common_constants import (
 )
 from opencord.common.activity_feed import extract_activity
 from opencord.common.permission_feed import parse_permission
-from opencord.common.common_helpers import ensure_directory
+from opencord.common.common_helpers import ensure_directory, harden_permissions
 from opencord.common.exceptions import ExecutionError
 from opencord.configuration.config_reader import OpenCodeConfig
 from opencord.models.request import ModelRef
@@ -54,11 +54,13 @@ class SessionStore:
         async with self._lock:
             self._data[key] = session_id
             ensure_directory(self.path.parent)
+            harden_permissions(self.path.parent, is_dir=True)
             temporary = self.path.with_name(self.path.name + ".tmp")
             temporary.write_text(
                 json.dumps(self._data, indent=2), encoding="utf-8"
             )
             os.replace(temporary, self.path)
+            harden_permissions(self.path, is_dir=False)
 
 
 class OpenCodeService:
@@ -223,6 +225,9 @@ class OpenCodeService:
                 text=fallback_text,
                 failed=response.failed,
                 model_used=self._model_name(fallback),
+                input_tokens=response.input_tokens,
+                output_tokens=response.output_tokens,
+                cost=response.cost,
             )
         except ExecutionError as exc:
             self._logger.error("Fallback execution failed: %s", exc)
@@ -278,16 +283,21 @@ class OpenCodeService:
         user_id = prompt.data.get("id")
         if not user_id:
             raise ExecutionError("prompt response has no message id")
-        reply, failed = await self._wait_reply(session_id, str(user_id))
+        reply, failed, usage = await self._wait_reply(session_id, str(user_id))
         text = reply or (FALLBACK_REPLY_TEXT if failed else NO_REPLY_TEXT)
         return ExecutionResponse(
             session_id=session_id,
             text=text,
             failed=failed,
             model_used=self._model_name(self._config.primary_model),
+            input_tokens=usage[0],
+            output_tokens=usage[1],
+            cost=usage[2],
         )
 
-    async def _wait_reply(self, session_id: str, user_id: str) -> tuple[str, bool]:
+    async def _wait_reply(
+        self, session_id: str, user_id: str
+    ) -> tuple[str, bool, tuple[int, int, float]]:
         """Poll session messages until the current turn reaches idle."""
 
         deadline = asyncio.get_running_loop().time() + self._config.timeout
@@ -309,7 +319,7 @@ class OpenCodeService:
                     after = messages[start + 1 :]
                     idle = [item for item in after if item.get("type") == "idle"]
                     if idle:
-                        reply, failed = self._extract_reply(after, idle[-1])
+                        reply, failed, usage = self._extract_reply(after, idle[-1])
                         if failed:
                             error = idle[-1].get("error")
                             reason = (
@@ -320,13 +330,15 @@ class OpenCodeService:
                             self._logger.warning(
                                 "Session %s turn failed: %s", session_id, reason
                             )
-                        return reply, failed
+                        return reply, failed, usage
             await asyncio.sleep(self._config.api_retry_interval)
         raise ExecutionError("session did not finish before timeout")
 
     @staticmethod
-    def _extract_reply(messages: list[dict[str, Any]], idle: dict[str, Any]) -> tuple[str, bool]:
-        """Collect assistant text and detect a failed run."""
+    def _extract_reply(
+        messages: list[dict[str, Any]], idle: dict[str, Any]
+    ) -> tuple[str, bool, tuple[int, int, float]]:
+        """Collect assistant text, detect a failure, and read token usage."""
 
         failed = idle.get("outcome") == "failed"
         parts: list[str] = []
@@ -338,7 +350,48 @@ class OpenCodeService:
             for content in item.get("content", []):
                 if content.get("type") == "text":
                     parts.append(str(content.get("text", "")))
-        return "\n\n".join(parts).strip(), failed
+        usage = OpenCodeService._extract_usage(messages, idle)
+        return "\n\n".join(parts).strip(), failed, usage
+
+    @staticmethod
+    def _extract_usage(
+        messages: list[dict[str, Any]], idle: dict[str, Any]
+    ) -> tuple[int, int, float]:
+        """Sum token counts and cost across one turn's records."""
+
+        input_tokens = 0
+        output_tokens = 0
+        cost = 0.0
+        records = list(messages)
+        if not any(item is idle for item in records):
+            records.append(idle)
+        for item in records:
+            if not isinstance(item, dict):
+                continue
+            tokens = item.get("tokens")
+            if isinstance(tokens, dict):
+                input_tokens += OpenCodeService._as_int(tokens.get("input"))
+                output_tokens += OpenCodeService._as_int(tokens.get("output"))
+            cost += OpenCodeService._as_float(item.get("cost"))
+        return input_tokens, output_tokens, cost
+
+    @staticmethod
+    def _as_int(value: Any) -> int:
+        """Convert a token count to int, defaulting to zero."""
+
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return 0
+
+    @staticmethod
+    def _as_float(value: Any) -> float:
+        """Convert a cost value to float, defaulting to zero."""
+
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return 0.0
 
     @staticmethod
     def _model_name(model: ModelRef) -> str:

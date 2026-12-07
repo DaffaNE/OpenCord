@@ -7,8 +7,10 @@ import logging
 from opencord.common.common_constants import (
     DISCORD_CONTEXT_PROMPT,
     DISCORD_THREAD_NAME_LIMIT,
+    MAX_RESPONSE_CHARS,
     MODEL_UNAVAILABLE_TEXT,
     NO_REPLY_TEXT,
+    TRUNCATE_MARKER,
 )
 from opencord.common.common_helpers import chunk_text
 from opencord.models.message import Message
@@ -29,7 +31,54 @@ class MessageService:
     def format_response(self, text: str) -> str:
         """Return Discord-safe response text."""
 
-        return text.strip() or NO_REPLY_TEXT
+        cleaned = self.format_mobile(text)
+        if not cleaned:
+            return NO_REPLY_TEXT
+        return self.truncate_tail(cleaned, MAX_RESPONSE_CHARS)
+
+    def format_mobile(self, text: str) -> str:
+        """Normalize whitespace so the reply reads well on a phone."""
+
+        normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+        lines: list[str] = []
+        blank_lines = 0
+        for line in normalized.split("\n"):
+            stripped = line.rstrip()
+            if stripped:
+                blank_lines = 0
+                lines.append(stripped)
+                continue
+            blank_lines += 1
+            if blank_lines <= 1:
+                lines.append("")
+        return "\n".join(lines).strip()
+
+    def truncate_tail(self, text: str, limit: int) -> str:
+        """Keep the first line and the tail of an oversized reply."""
+
+        if limit <= 0:
+            raise ValueError("limit must be positive")
+        if len(text) <= limit:
+            return text
+        first_line = text.split("\n", 1)[0]
+        keep = max(0, limit - 40)
+        tail = text[-keep:] if keep else ""
+        if first_line:
+            return f"{first_line}\n{TRUNCATE_MARKER}\n{tail}"
+        return f"{TRUNCATE_MARKER}\n{tail}"
+
+    @staticmethod
+    def format_usage(
+        input_tokens: int, output_tokens: int, cost: float
+    ) -> str:
+        """Return a short token and cost line, or an empty string."""
+
+        lines: list[str] = []
+        if input_tokens or output_tokens:
+            lines.append(f"📊 Tokens: {input_tokens} in / {output_tokens} out")
+        if cost:
+            lines.append(f"💰 ${cost:.4f}")
+        return "\n".join(lines)
 
     def chunk(self, text: str) -> list[str]:
         """Split response text into Discord-sized chunks."""

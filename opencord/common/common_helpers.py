@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
+import subprocess
 from pathlib import Path
 
 from opencord.common.common_constants import (
@@ -13,6 +15,11 @@ from opencord.common.common_constants import (
 )
 
 _ENV_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_SNOWFLAKE_PATTERN = re.compile(r"^\d{17,20}$")
+_LOOPBACK_NO_PROXY = ("localhost", "127.0.0.1", "::1")
+
+_logger = logging.getLogger(__name__)
+_permission_hardening_skipped = False
 
 
 def expand_env(value: str) -> str:
@@ -91,3 +98,112 @@ def truncate_for_log(text: str, limit: int = 200) -> str:
     """Shorten text before writing it to a log."""
 
     return text if len(text) <= limit else text[:limit] + "..."
+
+
+def is_snowflake(value: str | None) -> bool:
+    """Return True when a value looks like a Discord snowflake ID."""
+
+    return bool(value) and bool(_SNOWFLAKE_PATTERN.fullmatch(str(value).strip()))
+
+
+def harden_permissions(path: str | Path, is_dir: bool) -> bool:
+    """Restrict a state file or directory to its owner.
+
+    Windows ACLs ignore POSIX mode bits, so the call is a no-op there. It logs
+    once at debug level to avoid repeating the same message on every write.
+    """
+
+    global _permission_hardening_skipped
+    if os.name == "nt":
+        if not _permission_hardening_skipped:
+            _logger.debug("Skipping permission hardening on Windows")
+            _permission_hardening_skipped = True
+        return False
+    target = Path(path).expanduser()
+    if not target.exists():
+        return False
+    mode = 0o700 if is_dir else 0o600
+    try:
+        os.chmod(target, mode)
+    except OSError as exc:
+        _logger.warning("Could not harden permissions on %s: %s", target, exc)
+        return False
+    return True
+
+
+def _env_value(names: tuple[str, ...]) -> str:
+    """Return the first non-empty environment value from a name list."""
+
+    for name in names:
+        value = os.environ.get(name, "").strip()
+        if value:
+            return value
+    return ""
+
+
+def _merge_no_proxy(existing: str) -> str:
+    """Append loopback hosts to a NO_PROXY value without duplicates."""
+
+    values: list[str] = []
+    for part in re.split(r"[,\s]+", existing or ""):
+        item = part.strip()
+        if item and item not in values:
+            values.append(item)
+    for item in _LOOPBACK_NO_PROXY:
+        if item not in values:
+            values.append(item)
+    return ",".join(values)
+
+
+def apply_proxy_env() -> bool:
+    """Normalize proxy environment variables for child processes.
+
+    ``ALL_PROXY`` fills the HTTP and HTTPS slots when they are missing. Loopback
+    hosts always bypass the proxy so local OpenCode traffic stays direct.
+    Returns True when at least one proxy value was applied.
+    """
+
+    all_proxy = _env_value(("ALL_PROXY", "all_proxy"))
+    http_proxy = _env_value(("HTTP_PROXY", "http_proxy")) or all_proxy
+    https_proxy = (
+        _env_value(("HTTPS_PROXY", "https_proxy")) or http_proxy or all_proxy
+    )
+    if not http_proxy and not https_proxy:
+        return False
+
+    for upper, lower, value in (
+        ("HTTP_PROXY", "http_proxy", http_proxy),
+        ("HTTPS_PROXY", "https_proxy", https_proxy),
+        ("ALL_PROXY", "all_proxy", all_proxy),
+    ):
+        if value:
+            os.environ[upper] = value
+            os.environ[lower] = value
+
+    no_proxy = _merge_no_proxy(_env_value(("NO_PROXY", "no_proxy")))
+    os.environ["NO_PROXY"] = no_proxy
+    os.environ["no_proxy"] = no_proxy
+    return True
+
+
+def current_branch(directory: str | Path) -> str:
+    """Return the current git branch for a directory, or an empty string."""
+
+    target = Path(directory).expanduser()
+    if not target.is_dir():
+        return ""
+    try:
+        completed = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=target,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if completed.returncode != 0:
+        return ""
+    branch = completed.stdout.strip()
+    return "" if branch == "HEAD" else branch

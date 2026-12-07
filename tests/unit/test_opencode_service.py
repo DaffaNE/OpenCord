@@ -244,10 +244,69 @@ class TestOpenCodeService:
             }
         ]
 
-        text, failed = OpenCodeService._extract_reply(messages, {})
+        text, failed, usage = OpenCodeService._extract_reply(messages, {})
 
         assert text == "partial"
         assert failed is True
+        assert usage == (0, 0, 0.0)
+
+    def test_extract_reply_should_sum_tokens_and_cost(self):
+        """Token counts and cost are summed across the current turn."""
+
+        messages = [
+            {
+                "type": "assistant",
+                "content": [{"type": "text", "text": "done"}],
+                "tokens": {"input": 120, "output": 45},
+                "cost": 0.0012,
+            },
+            {
+                "type": "assistant",
+                "content": [{"type": "text", "text": "more"}],
+                "tokens": {"input": 80, "output": 5},
+                "cost": 0.0008,
+            },
+        ]
+        idle = {"type": "idle", "outcome": "succeeded", "cost": 0.0001}
+
+        text, failed, usage = OpenCodeService._extract_reply(messages, idle)
+
+        assert text == "done\n\nmore"
+        assert failed is False
+        assert usage == (200, 50, 0.0021)
+
+    def test_extract_reply_should_tolerate_missing_usage(self):
+        """Missing token fields yield zero usage instead of failing."""
+
+        messages = [
+            {
+                "type": "assistant",
+                "content": [{"type": "text", "text": "ok"}],
+                "tokens": {"input": "n/a"},
+            }
+        ]
+
+        _, _, usage = OpenCodeService._extract_reply(messages, {"type": "idle"})
+
+        assert usage == (0, 0, 0.0)
+
+    def test_extract_reply_should_not_double_count_idle_record(self):
+        """The idle record is counted once even when it is in the turn list."""
+
+        idle = {"type": "idle", "outcome": "succeeded", "cost": 0.0005}
+        messages = [
+            {
+                "type": "assistant",
+                "content": [{"type": "text", "text": "done"}],
+                "tokens": {"input": 10, "output": 3},
+                "cost": 0.0002,
+            },
+            idle,
+        ]
+
+        _, _, usage = OpenCodeService._extract_reply(messages, idle)
+
+        assert usage == (10, 3, 0.0007)
 
     def test_process_should_return_placeholder_when_fallback_fails(
         self, config, fake_executor, logger, tmp_path, make_execution_result

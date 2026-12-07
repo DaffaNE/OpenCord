@@ -115,3 +115,30 @@ class TestConfigReader:
         """Environment placeholders resolve to runtime values."""
 
         assert config.opencode.working_directory == str(tmp_path)
+
+    def test_load_should_drop_invalid_allowed_user_ids(
+        self, config_path, monkeypatch
+    ):
+        """Allowlist entries that are not Discord IDs are dropped."""
+
+        valid_a = "111111111111111111"
+        valid_b = "222222222222222222"
+        monkeypatch.setenv(
+            "DISCORD_ALLOWED_USERS", f"{valid_a},not-an-id,{valid_b},12345"
+        )
+
+        loaded = ConfigReader(config_path).load()
+
+        assert loaded.discord.allowed_users == frozenset({valid_a, valid_b})
+
+    def test_load_should_warn_for_dropped_allowed_users(
+        self, config_path, monkeypatch, caplog
+    ):
+        """Dropping an invalid allowlist entry logs a warning."""
+
+        monkeypatch.setenv("DISCORD_ALLOWED_USERS", "bogus-entry")
+
+        with caplog.at_level("WARNING"):
+            ConfigReader(config_path).load()
+
+        assert "bogus-entry" in caplog.text

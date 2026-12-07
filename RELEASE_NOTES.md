@@ -1,5 +1,57 @@
 # Release Notes
 
+## v0.2.0 - Remote parity, phase one
+
+This release ports the first set of conveniences from `bevibing/remote-opencode`.
+It adds reaction feedback, richer activity cards, safer state handling, proxy
+support, and container files.
+
+### Added
+
+- **Reaction states.** The trigger message now shows 👀 while the run is active,
+  ⏳ when it is queued behind another run, ⚙️ when OpenCode is waiting, ✅ when
+  it finishes, ❌ on failure, and 🛑 when cancelled. Only one state shows at a
+  time.
+- **Branch and model footer.** The activity card footer shows the current git
+  branch and the active model as `🌿 branch · 🤖 model`. The branch shows `-`
+  outside a git repository.
+- **Mobile formatter.** Replies collapse repeated blank lines and normalize line
+  endings before they are sent.
+- **Tail truncation.** Replies over 12,000 characters keep the first line and
+  the tail, with a `...(truncated)...` marker.
+- **Usage footer.** Replies show `📊 Tokens: X in / Y out` and `💰 $0.0000` when
+  OpenCode reports usage.
+- **Proxy support.** `HTTP_PROXY`, `HTTPS_PROXY`, and `ALL_PROXY` are mapped to
+  their lowercase forms. Loopback hosts always bypass the proxy.
+- **Container files.** `Dockerfile`, `docker-compose.yml`, and `.dockerignore`.
+  The image runs as a non-root user. Mount a Linux build of the OpenCode CLI.
+- **Docs.** `CHANGELOG.md` and `CONTRIBUTING.md`. Contributions are open to
+  everyone.
+
+### Changed
+
+- A failed activity card edit now reposts the card as plain text instead of
+  leaving a stale message.
+- Receiving a final reaction removes the working reaction.
+- The README now leads with installation and usage. The diagrams are removed.
+- The built wheel includes `config.yaml`, so non-editable installs start with the
+  default configuration.
+
+### Fixed
+
+- Invalid entries in `discord.allowed_users` are dropped with a warning instead
+  of being passed to Discord.
+- The session state file and its directory use owner-only permissions on POSIX
+  hosts.
+
+### Compatibility
+
+- Python 3.10 or newer.
+- `discord.py` 2.4 or newer.
+- OpenCode CLI v2, installed and authenticated.
+- No configuration or session format changes. Existing installs upgrade in
+  place.
+
 ## v0.1.1 - Project site and message polish
 
 A small follow-up release. It adds a project landing page, replaces the themed

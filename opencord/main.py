@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from rich.console import Console
 
 from opencord.common.common_constants import APP_NAME, APP_VERSION
+from opencord.common.common_helpers import apply_proxy_env
 from opencord.common.logger import configure_logging, register_secret
 from opencord.configuration.config_reader import ConfigReader
 from opencord.service.gateway_service import GatewayService
@@ -73,6 +74,7 @@ def main() -> None:
 
     console = Console()
     load_dotenv()
+    apply_proxy_env()
     try:
         config = ConfigReader(os.environ.get("OPENCORD_CONFIG") or None).load()
     except Exception as exc:

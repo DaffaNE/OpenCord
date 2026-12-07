@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opencord"
-version = "0.1.1"
+version = "0.2.0"
 description = "A modular Discord to OpenCode CLI gateway"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -26,6 +26,9 @@ opencord = "opencord.main:main"
 
 [tool.setuptools.packages.find]
 include = ["opencord*"]
+
+[tool.setuptools.package-data]
+"opencord.configuration" = ["config.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

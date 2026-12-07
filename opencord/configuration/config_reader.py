@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,12 +18,14 @@ from opencord.common.common_constants import (
 from opencord.common.common_helpers import (
     coerce_bool,
     expand_env_in_tree,
+    is_snowflake,
     parse_csv,
 )
 from opencord.common.exceptions import ConfigurationError
 from opencord.models.request import ModelRef
 
 DEFAULT_CONFIG_PATH = Path(__file__).with_name("config.yaml")
+_logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -182,18 +185,21 @@ class ConfigReader:
         working_directory = (
             str(opencode.get("working_directory", "")).strip() or "."
         )
+        allowed_users = self._filter_snowflakes(
+            parse_csv(str(discord.get("allowed_users", "")))
+        )
 
         return Config(
             application=ApplicationConfig(
                 name=str(app.get("name", "OpenCord")),
-                version=str(app.get("version", "0.1.1")),
+                version=str(app.get("version", "0.2.0")),
                 environment=str(app.get("environment", "development")),
             ),
             discord=DiscordConfig(
                 bot_token=token,
                 command_prefix=str(discord.get("command_prefix", "!")),
                 enabled=enabled,
-                allowed_users=parse_csv(str(discord.get("allowed_users", ""))),
+                allowed_users=allowed_users,
             ),
             opencode=OpenCodeConfig(
                 executable=executable,
@@ -228,3 +234,14 @@ class ConfigReader:
                 ),
             ),
         )
+
+    @staticmethod
+    def _filter_snowflakes(values: frozenset[str]) -> frozenset[str]:
+        """Keep valid Discord user IDs and warn about dropped values."""
+
+        kept = frozenset(value for value in values if is_snowflake(value))
+        for value in sorted(values.difference(kept)):
+            _logger.warning(
+                "Ignoring discord.allowed_users entry %r: not a Discord ID", value
+            )
+        return kept

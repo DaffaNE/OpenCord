@@ -107,3 +107,64 @@ class TestMessageService:
         service = MessageService(100, logger)
 
         assert service.format_error(ValueError("bad")) == EXPECTED_MODEL_UNAVAILABLE
+
+    def test_format_mobile_should_collapse_blank_lines(self, logger):
+        """Runs of blank lines collapse to a single blank line."""
+
+        service = MessageService(100, logger)
+
+        result = service.format_mobile("a\r\n\r\n\r\nb  \n\n")
+
+        assert result == "a\n\nb"
+
+    def test_format_mobile_should_normalize_carriage_returns(self, logger):
+        """CRLF and CR line endings become LF."""
+
+        service = MessageService(100, logger)
+
+        assert service.format_mobile("a\r\nb\rc") == "a\nb\nc"
+
+    def test_truncate_tail_should_keep_short_text_unchanged(self, logger):
+        """Text within the limit passes through untouched."""
+
+        service = MessageService(100, logger)
+
+        assert service.truncate_tail("short", 50) == "short"
+
+    def test_truncate_tail_should_keep_first_line_and_tail(self, logger):
+        """Oversized text keeps the first line and the last part."""
+
+        service = MessageService(100, logger)
+        text = "HEADER\n" + ("x" * 500)
+
+        result = service.truncate_tail(text, 100)
+
+        assert result.startswith("HEADER\n...(truncated)...\n")
+        assert result.endswith("x" * 60)
+        assert len(result) <= 110
+
+    def test_truncate_tail_should_reject_non_positive_limit(self, logger):
+        """A non-positive limit is a programming error."""
+
+        service = MessageService(100, logger)
+
+        with pytest.raises(ValueError):
+            service.truncate_tail("text", 0)
+
+    def test_format_usage_should_render_tokens_and_cost(self, logger):
+        """Token counts and cost produce a compact footer."""
+
+        service = MessageService(100, logger)
+
+        result = service.format_usage(120, 45, 0.00123)
+
+        assert "120 in" in result
+        assert "45 out" in result
+        assert "$0.0012" in result
+
+    def test_format_usage_should_be_empty_without_values(self, logger):
+        """A run with no usage adds no footer."""
+
+        service = MessageService(100, logger)
+
+        assert service.format_usage(0, 0, 0.0) == ""

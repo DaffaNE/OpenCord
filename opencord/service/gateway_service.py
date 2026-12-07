@@ -58,6 +58,7 @@ class GatewayService:
             get_permission=self._pending_permission,
             refresh_seconds=ACTIVITY_REFRESH_SECONDS,
             effort=self._config.opencode.reasoning_effort,
+            working_directory=self._config.opencode.working_directory,
         )
         message_service = MessageService(
             chunk_size=self._config.gateway.chunk_size,

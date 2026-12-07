@@ -1,7 +1,7 @@
 """Application-wide immutable values."""
 
 APP_NAME = "OpenCord"
-APP_VERSION = "0.1.1"
+APP_VERSION = "0.2.0"
 
 DEFAULT_TIMEOUT_SECONDS = 300
 DEFAULT_CHUNK_SIZE = 1900
@@ -12,9 +12,14 @@ DISCORD_THREAD_NAME_LIMIT = 100
 ACTIVITY_REFRESH_SECONDS = 5
 ACTIVITY_LOG_LIMIT = 5
 THREAD_HISTORY_LIMIT = 10
+MAX_RESPONSE_CHARS = 12000
+TRUNCATE_MARKER = "...(truncated)..."
 MENTION_REACTION = "👀"
 DONE_REACTION = "✅"
 CANCEL_REACTION = "🛑"
+QUEUED_REACTION = "⏳"
+BUSY_REACTION = "⚙️"
+FAILED_REACTION = "❌"
 DISCORD_CONTEXT_PROMPT = (
     "This message comes from Discord. Use plain Discord text with Discord "
     "Markdown and emoji, in a conversational style. Do not wrap replies in "

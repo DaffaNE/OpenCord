@@ -28,3 +28,6 @@ class ExecutionResponse:
     text: str
     failed: bool = False
     model_used: str = ""
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost: float = 0.0

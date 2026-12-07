@@ -47,6 +47,7 @@ class ActivityState:
     elapsed_seconds: int
     logs: tuple[str, ...] = field(default_factory=tuple)
     permission: PermissionPrompt | None = None
+    branch: str = ""
 
     @property
     def is_running(self) -> bool:

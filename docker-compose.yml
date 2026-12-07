@@ -1,0 +1,32 @@
+# OpenCord on Docker Compose.
+#
+# Before you start:
+#   1. Create config.yaml in this directory.
+#   2. Create the state, logs, and workspace directories.
+#   3. Install the OpenCode CLI on the host and mount it read-only below.
+#
+# The container runs as a non-root user. Host bind mounts must be readable and
+# writable by that user.
+services:
+  opencord:
+    build: .
+    image: opencord:local
+    restart: unless-stopped
+    working_dir: /app/state
+    env_file:
+      - .env
+    environment:
+      OPENCORD_CONFIG: /app/config.yaml
+      OPENCORD_WORKING_DIRECTORY: /workspace
+      # Point this at the mounted OpenCode CLI binary.
+      OPENCORD_EXECUTABLE: /opt/opencode/opencode
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      # sessions.json and later state files live here.
+      - ./state:/app/state
+      # The working directory is /app/state, so a relative log path lands here.
+      - ./logs:/app/state/logs
+      # The project the bot works on.
+      - ${OPENCORD_HOST_PROJECT:-./workspace}:/workspace
+      # The OpenCode CLI binary from the host. Adjust the source path.
+      - ${OPENCORD_HOST_EXECUTABLE:-./bin/opencode}:/opt/opencode/opencode:ro

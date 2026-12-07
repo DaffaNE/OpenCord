@@ -316,6 +316,72 @@ class TestDiscordAdapter:
         assert "⚡ Effort" in names
         assert "⏱️ Elapsed" in names
         assert "📋 Latest logs" in names
+        assert embed.footer.text == "🌿 - · 🤖 model"
+
+    def test_activity_card_should_render_branch_in_footer(self, logger):
+        """The footer shows the branch and model together."""
+
+        captured = {}
+
+        async def send(**kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(id=123)
+
+        adapter = DiscordAdapter("token", AsyncMock(), logger)
+        adapter._client = SimpleNamespace(
+            fetch_channel=AsyncMock(return_value=SimpleNamespace(send=send))
+        )
+        state = ActivityState(
+            key="ch:1",
+            prompt="test",
+            status="running",
+            model="model",
+            effort="medium",
+            elapsed_seconds=0,
+            branch="feature/demo",
+        )
+
+        asyncio.run(adapter.create_activity_card(MOCK_CHANNEL_ID, state))
+
+        assert captured["embed"].footer.text == "🌿 feature/demo · 🤖 model"
+
+    def test_edit_activity_card_should_repost_when_edit_fails(self, logger):
+        """A failed card edit falls back to a plain text message."""
+
+        sent = []
+
+        async def send(content):
+            sent.append(content)
+            return SimpleNamespace(id=999)
+
+        async def broken_edit(**kwargs):
+            raise RuntimeError("edit failed")
+
+        channel = SimpleNamespace(
+            fetch_message=AsyncMock(
+                return_value=SimpleNamespace(edit=broken_edit)
+            ),
+            send=send,
+        )
+        adapter = DiscordAdapter("token", AsyncMock(), logger)
+        adapter._client = SimpleNamespace(
+            fetch_channel=AsyncMock(return_value=channel)
+        )
+        state = ActivityState(
+            key="ch:1",
+            prompt="test",
+            status="done",
+            model="model",
+            effort="medium",
+            elapsed_seconds=4,
+            branch="main",
+        )
+
+        asyncio.run(adapter.edit_activity_card(MOCK_CHANNEL_ID, "123", state))
+
+        assert len(sent) == 1
+        assert "Activity Complete" in sent[0]
+        assert "Branch : main" in sent[0]
 
     def test_activity_card_should_include_cancel_button(self, logger):
         """A running card carries a working cancel button."""

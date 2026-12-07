@@ -1,16 +1,21 @@
 """Reusable helper unit tests."""
 
+import os
 from pathlib import Path
 
 import pytest
 
 from opencord.common.common_helpers import (
+    apply_proxy_env,
     build_session_key,
     chunk_text,
     coerce_bool,
+    current_branch,
     ensure_directory,
     expand_env,
     expand_env_in_tree,
+    harden_permissions,
+    is_snowflake,
     parse_csv,
     truncate_for_log,
 )
@@ -109,3 +114,80 @@ class TestCommonHelpers:
         """Long text is shortened before logging."""
 
         assert truncate_for_log("abcdef", 3) == "abc..."
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("123456789012345678", True),
+            ("1234567890123456789", True),
+            ("12345", False),
+            ("abc", False),
+            ("", False),
+            (None, False),
+        ],
+    )
+    def test_is_snowflake_should_validate_discord_ids(self, value, expected):
+        """Only 17 to 20 digit IDs count as snowflakes."""
+
+        assert is_snowflake(value) is expected
+
+    def test_harden_permissions_should_ignore_missing_path(self, tmp_path):
+        """A missing path is reported as not hardened."""
+
+        assert harden_permissions(tmp_path / "missing", is_dir=False) is False
+
+    def test_apply_proxy_env_should_map_uppercase_names(self, monkeypatch):
+        """Uppercase proxy names fill both cases and bypass loopback."""
+
+        for name in (
+            "HTTP_PROXY",
+            "HTTPS_PROXY",
+            "ALL_PROXY",
+            "NO_PROXY",
+            "http_proxy",
+            "https_proxy",
+            "all_proxy",
+            "no_proxy",
+        ):
+            monkeypatch.delenv(name, raising=False)
+        monkeypatch.setenv("HTTP_PROXY", "http://proxy:8080")
+        monkeypatch.setenv("NO_PROXY", "example.com")
+
+        applied = apply_proxy_env()
+
+        assert applied is True
+        assert os.environ["https_proxy"] == "http://proxy:8080"
+        no_proxy = os.environ["NO_PROXY"]
+        assert "example.com" in no_proxy
+        assert "localhost" in no_proxy
+        assert "127.0.0.1" in no_proxy
+        assert "::1" in no_proxy
+
+    def test_apply_proxy_env_should_return_false_without_proxy(self, monkeypatch):
+        """No proxy settings leaves the environment untouched."""
+
+        for name in (
+            "HTTP_PROXY",
+            "HTTPS_PROXY",
+            "ALL_PROXY",
+            "http_proxy",
+            "https_proxy",
+            "all_proxy",
+        ):
+            monkeypatch.delenv(name, raising=False)
+
+        assert apply_proxy_env() is False
+
+    def test_current_branch_should_return_empty_outside_git(
+        self, tmp_path, monkeypatch
+    ):
+        """A plain directory has no branch."""
+
+        monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+
+        assert current_branch(tmp_path) == ""
+
+    def test_current_branch_should_return_empty_for_missing_path(self, tmp_path):
+        """A missing directory has no branch."""
+
+        assert current_branch(tmp_path / "nope") == ""

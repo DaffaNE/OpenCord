@@ -10,6 +10,7 @@ from typing import Any
 
 from opencord.client.base_adapter import DiscordSender
 from opencord.common.common_constants import ACTIVITY_LOG_LIMIT
+from opencord.common.common_helpers import current_branch
 from opencord.common.permission_feed import parse_permission
 from opencord.models.activity import ActivityState, ActivityStatus
 
@@ -31,6 +32,7 @@ class ActivityMonitor:
         clear_logs: Callable[[str], None] | None = None,
         get_activity: Callable[[str, int], Any] | None = None,
         get_permission: Callable[[str], Any] | None = None,
+        working_directory: str = "",
     ) -> None:
         self._sender = sender
         self._logger = logger
@@ -40,6 +42,7 @@ class ActivityMonitor:
         self._get_permission = get_permission
         self._refresh_seconds = refresh_seconds
         self._effort = effort
+        self._working_directory = working_directory
         self._states: dict[str, ActivityState] = {}
         self._started: dict[str, float] = {}
         self._cards: dict[str, str] = {}
@@ -57,6 +60,11 @@ class ActivityMonitor:
 
         self._channels[key] = channel_id
         self._started[key] = time.monotonic()
+        branch = ""
+        if self._working_directory:
+            branch = await asyncio.to_thread(
+                current_branch, self._working_directory
+            )
         state = ActivityState(
             key=key,
             prompt=prompt,
@@ -65,6 +73,7 @@ class ActivityMonitor:
             effort=self._effort,
             elapsed_seconds=0,
             logs=(),
+            branch=branch,
         )
         self._states[key] = state
         card_id = await self._sender.create_activity_card(channel_id, state)
@@ -125,6 +134,7 @@ class ActivityMonitor:
             ),
             logs=await self._activity_lines(key),
             permission=permission,
+            branch=previous.branch,
         )
 
     async def _refresh(self, key: str) -> None:

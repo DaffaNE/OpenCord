@@ -9,9 +9,12 @@ from opencord.models.response import ExecutionResponse
 from opencord.service.discord_service import DiscordService
 from opencord.service.message_service import MessageService
 from opencord.common.common_constants import (
+    BUSY_REACTION,
     CANCEL_REACTION,
     DONE_REACTION,
+    FAILED_REACTION,
     MENTION_REACTION,
+    QUEUED_REACTION,
 )
 from opencord.service.activity_service import ActivityMonitor
 from tests.constants.mock_constants import (
@@ -333,3 +336,121 @@ class TestDiscordService:
         asyncio.run(service.handle_message(sample_message))
 
         assert len(fake_sender.sent) > 1
+
+    def test_handle_message_should_mark_queued_run(
+        self, make_message, fake_sender, logger, config
+    ):
+        """A message that waits on a busy thread shows the queued reaction."""
+
+        opencode = FakeOpenCode()
+        gate = asyncio.Event()
+        calls = {"count": 0}
+
+        async def gated_process(key, text):
+            calls["count"] += 1
+            if calls["count"] == 1:
+                await gate.wait()
+            return opencode.result
+
+        opencode.process = gated_process
+        service = self._service(fake_sender, logger, config, opencode)
+        first = make_message(message_id="1", thread_id="thread-q")
+        second = make_message(message_id="2", thread_id="thread-q")
+
+        async def scenario():
+            task_one = asyncio.create_task(service.handle_message(first))
+            await asyncio.sleep(0)
+            task_two = asyncio.create_task(service.handle_message(second))
+            await asyncio.sleep(0)
+            gate.set()
+            await asyncio.gather(task_one, task_two)
+
+        asyncio.run(scenario())
+
+        added = {item[2] for item in fake_sender.reactions}
+        removed = {item[2] for item in fake_sender.removed_reactions}
+        assert QUEUED_REACTION in added
+        assert QUEUED_REACTION in removed
+
+    def test_handle_message_should_mark_waiting_run(
+        self, sample_message, fake_sender, logger, config
+    ):
+        """A run the user paused shows the busy reaction instead of done."""
+
+        opencode = FakeOpenCode()
+        gate = asyncio.Event()
+
+        async def slow_process(key, text):
+            await gate.wait()
+            return opencode.result
+
+        opencode.process = slow_process
+        service = self._service(fake_sender, logger, config, opencode)
+
+        async def scenario():
+            task = asyncio.create_task(service.handle_message(sample_message))
+            await asyncio.sleep(0)
+            await service.request_wait(f"ch:{MOCK_THREAD_ID}")
+            gate.set()
+            await task
+
+        asyncio.run(scenario())
+
+        added = {item[2] for item in fake_sender.reactions}
+        assert BUSY_REACTION in added
+        assert DONE_REACTION not in added
+
+    def test_handle_message_should_mark_failed_run(
+        self, sample_message, fake_sender, logger, config
+    ):
+        """A failed response shows the failed reaction instead of done."""
+
+        service = self._service(
+            fake_sender,
+            logger,
+            config,
+            FakeOpenCode(
+                result=ExecutionResponse("ses_1", "boom", failed=True)
+            ),
+        )
+
+        asyncio.run(service.handle_message(sample_message))
+
+        added = {item[2] for item in fake_sender.reactions}
+        assert FAILED_REACTION in added
+        assert DONE_REACTION not in added
+
+    def test_handle_message_should_mark_failed_exception(
+        self, sample_message, fake_sender, logger, config
+    ):
+        """An exception during processing shows the failed reaction."""
+
+        service = self._service(
+            fake_sender, logger, config, FakeOpenCode(error=RuntimeError("boom"))
+        )
+
+        asyncio.run(service.handle_message(sample_message))
+
+        added = {item[2] for item in fake_sender.reactions}
+        assert FAILED_REACTION in added
+
+    def test_handle_message_should_append_usage_footer(
+        self, sample_message, fake_sender, logger, config
+    ):
+        """Token and cost values are appended to the reply."""
+
+        result = ExecutionResponse(
+            "ses_1",
+            MOCK_REPLY,
+            input_tokens=120,
+            output_tokens=45,
+            cost=0.0012,
+        )
+        service = self._service(
+            fake_sender, logger, config, FakeOpenCode(result=result)
+        )
+
+        asyncio.run(service.handle_message(sample_message))
+
+        assert "120 in" in fake_sender.sent[-1][1]
+        assert "45 out" in fake_sender.sent[-1][1]

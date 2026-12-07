@@ -84,3 +84,30 @@ class TestActivityMonitor:
 
         assert fake_sender.card_edits[0][2].status == "cancelled"
         assert fake_sender.card_edits[0][2].title == "Activity Cancelled"
+
+    def test_start_should_capture_branch_for_the_card(
+        self, fake_sender, logger, monkeypatch
+    ):
+        """The current git branch is captured and kept on finish."""
+
+        monkeypatch.setattr(
+            "opencord.service.activity_service.current_branch",
+            lambda directory: "feature/demo",
+        )
+        monitor = ActivityMonitor(
+            fake_sender,
+            logger,
+            _noop,
+            refresh_seconds=60,
+            effort="medium",
+            working_directory="/repo",
+        )
+
+        async def scenario():
+            await monitor.start("1", "ch:1", "hello", "model")
+            await monitor.finish("ch:1", "done", "model")
+
+        asyncio.run(scenario())
+
+        assert fake_sender.cards[0][1].branch == "feature/demo"
+        assert fake_sender.card_edits[0][2].branch == "feature/demo"
