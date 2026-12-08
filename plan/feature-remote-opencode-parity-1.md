@@ -2,7 +2,7 @@
 goal: Port high-value remote-opencode features into OpenCord, ordered easiest to hardest, and restructure README around installation
 version: 1.0
 date_created: 2026-12-06
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 owner: OpenCord maintainers
 status: 'In Progress'
 tags: [feature, documentation, roadmap, discord, opencode]

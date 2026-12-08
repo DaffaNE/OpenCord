@@ -228,8 +228,11 @@ class StateStore:
     def _write_locked(self) -> None:
         """Write the state document atomically. The caller holds the lock."""
 
-        ensure_directory(self.path.parent)
-        harden_permissions(self.path.parent, is_dir=True)
+        parent = self.path.parent
+        created_parent = not parent.exists()
+        ensure_directory(parent)
+        if created_parent:
+            harden_permissions(parent, is_dir=True)
         temporary = self.path.with_name(self.path.name + ".tmp")
         temporary.write_text(
             json.dumps(self._data, indent=2, sort_keys=True) + "\n",

@@ -224,3 +224,42 @@ class TestStateStore:
         assert _run(store.get_section("thread_sessions")) == {
             "dm:1": "ses_env"
         }
+
+
+class TestStatePermissions:
+    """Permission hardening applies to the file, not an existing folder."""
+
+    def test_write_should_harden_only_the_state_file(self, tmp_path, monkeypatch):
+        """An existing parent folder keeps its current mode."""
+
+        calls = []
+        monkeypatch.setattr(
+            "opencord.service.state_store.harden_permissions",
+            lambda path, is_dir: calls.append((path, is_dir)) or True,
+        )
+        path = tmp_path / "state.json"
+
+        _run(StateStore(path=path, legacy_sessions_path=None).set_section(
+            "allowed_users", []
+        ))
+
+        assert (path, False) in calls
+        assert all(is_dir is False for _, is_dir in calls)
+
+    def test_write_should_harden_a_created_folder(self, tmp_path, monkeypatch):
+        """A folder the store creates is restricted to its owner."""
+
+        calls = []
+        monkeypatch.setattr(
+            "opencord.service.state_store.harden_permissions",
+            lambda path, is_dir: calls.append((path, is_dir)) or True,
+        )
+        folder = tmp_path / "new-state"
+        path = folder / "state.json"
+
+        _run(StateStore(
+            path=path, legacy_sessions_path=None
+        ).set_section("allowed_users", []))
+
+        assert (folder, True) in calls
+        assert (path, False) in calls

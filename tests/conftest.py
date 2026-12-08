@@ -164,6 +164,15 @@ def config_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("DISCORD_ALLOWED_USERS", "")
     monkeypatch.setenv("OPENCORD_WORKING_DIRECTORY", str(tmp_path))
     monkeypatch.setenv("OPENCORD_STATE", str(tmp_path / "state.json"))
+    # Ambient overrides must not mask the YAML values under test.
+    for name in (
+        "OPENCORD_TIMEOUT",
+        "OPENCORD_CHUNK_SIZE",
+        "OPENCORD_EXECUTABLE",
+        "OPENCORD_LOG_LEVEL",
+        "OPENCORD_CONFIG",
+    ):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv(
         "OPENCORD_LEGACY_SESSIONS", str(tmp_path / "sessions.json")
     )

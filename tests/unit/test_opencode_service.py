@@ -132,7 +132,9 @@ class TestOpenCodeService:
             "GET",
             make_session_messages(reply="", failed=True, message_id="msg_fallback"),
         )
-        service = self._service(config, fake_executor, logger, tmp_path)
+        service = self._service(
+            config, fake_executor, logger, tmp_path, timeout=0.05
+        )
 
         response = asyncio.run(service.process("ch:1", "hello"))
 
