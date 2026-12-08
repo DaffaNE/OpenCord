@@ -7,6 +7,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 ### Added
 
 - Shared JSON state store (`state.json`) with an async lock, atomic replace, and
@@ -19,6 +21,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the Discord invite URL without echoing the token.
 - CLI subcommands `start`, `setup`, `config`, `deploy`, and `undeploy`. A bare
   `python -m opencord` still starts the gateway.
+
+### Fixed
+
+- State writes harden only a folder the store creates. An existing working
+  directory keeps its permissions.
 
 ## [0.2.0] - 2026-12-07
 
@@ -77,6 +84,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Access control through `discord.allowed_users`.
 - YAML configuration with environment variable overrides.
 
+[0.3.0]: https://github.com/DaffaNE/OpenCord/compare/0.2.0...0.3.0
 [0.2.0]: https://github.com/DaffaNE/OpenCord/compare/0.1.2...0.2.0
 [0.1.2]: https://github.com/DaffaNE/OpenCord/releases/tag/0.1.2
 [0.1.1]: https://github.com/DaffaNE/OpenCord/compare/v0.1.0...v0.1.1

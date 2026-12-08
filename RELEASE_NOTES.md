@@ -1,5 +1,62 @@
 # Release Notes
 
+## v0.3.0 - Shared state, slash commands, and setup
+
+This release adds a shared JSON state file, Discord slash commands, and an
+interactive setup wizard. New CLI commands turn setup and command deployment
+into single steps.
+
+### Highlights
+
+- **One state file.** `state.json` holds thread sessions, the allowlist, and
+  room for future settings. Writes use an async lock and an atomic replace, so
+  restarts and concurrent writes do not lose entries.
+- **Slash commands.** The bot can publish, deploy, and remove slash commands.
+  Use `opencord deploy` or `opencord undeploy`, with an optional `--guild ID`
+  to target one server.
+- **Manage access in Discord.** `/allow add`, `/allow remove`, and `/allow list`
+  change the allowlist without editing `.env`. Replies are ephemeral.
+- **Guided setup.** `opencord setup` asks for the values the bot needs, writes
+  `.env`, validates the result, and prints the invite URL.
+
+### Added
+
+- **Shared state store.** `state.json` keeps the top-level sections the gateway
+  needs, including `thread_sessions` and `allowed_users`. The path comes from
+  `state.json` next to the project or from `OPENCORD_STATE`. Existing
+  `sessions.json` thread sessions are imported on first load.
+- **Command tree.** `CommandTree` wraps the Discord command tree and supports
+  `sync`, `deploy`, and `undeploy`. Global deployment is the default.
+- **`/allow` group.** Three commands manage the allowlist. The last allowed
+  user cannot be removed. When the allowlist is empty, `/allow` refuses to run,
+  so no one can grant themselves access.
+- **Setup wizard.** The wizard asks for the bot token, client ID, guild ID,
+  owner user ID, working directory, and executable path. It merges the values
+  into `.env` and keeps unrelated lines. The token is never printed.
+- **CLI subcommands.** `start`, `setup`, `config`, `deploy`, and `undeploy`.
+  `opencord config` prints the resolved settings with the token redacted. A
+  bare `opencord` or `python -m opencord` still starts the gateway.
+
+### Changed
+
+- The effective allowlist comes from `state.json` first, then
+  `DISCORD_ALLOWED_USERS`. An empty stored list falls back to the environment.
+- Slash commands are registered only when the gateway starts with a command
+  tree. The mention and direct message triggers are unchanged.
+
+### Fixed
+
+- State writes harden only a folder the store creates. An existing working
+  directory keeps its permissions.
+
+### Compatibility
+
+- Python 3.10 or newer.
+- `discord.py` 2.4 or newer.
+- OpenCode CLI v2, installed and authenticated.
+- No breaking changes. Existing installs keep working. `sessions.json` is read
+  once on first start and is not modified.
+
 ## v0.2.0 - Remote parity, phase one
 
 This release ports the first set of conveniences from `bevibing/remote-opencode`.

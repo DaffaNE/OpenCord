@@ -192,7 +192,7 @@ class ConfigReader:
         return Config(
             application=ApplicationConfig(
                 name=str(app.get("name", "OpenCord")),
-                version=str(app.get("version", "0.2.0")),
+                version=str(app.get("version", "0.3.0")),
                 environment=str(app.get("environment", "development")),
             ),
             discord=DiscordConfig(
