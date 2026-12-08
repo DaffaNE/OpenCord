@@ -82,7 +82,8 @@ class TestDiscordService:
 
     @staticmethod
     def _service(
-        fake_sender, logger, config, opencode, allowed=frozenset(), activity=None
+        fake_sender, logger, config, opencode, allowed=frozenset(), activity=None,
+        access=None,
     ):
         """Build a service with injected fakes."""
 
@@ -95,6 +96,7 @@ class TestDiscordService:
             logger=logger,
             allowed_users=allowed,
             activity=activity,
+            access=access,
         )
 
     def test_handle_message_should_react_and_manage_activity(
@@ -286,6 +288,57 @@ class TestDiscordService:
             config,
             FakeOpenCode(),
             allowed=frozenset({MOCK_USER_ID}),
+        )
+
+        asyncio.run(service.handle_message(sample_message))
+
+        assert len(fake_sender.sent) == 1
+
+    def test_handle_message_should_use_injected_access_service(
+        self, sample_message, fake_sender, logger, config, tmp_path
+    ):
+        """A stored allowlist wins over the static configuration list."""
+
+        from opencord.service.access_service import AccessService
+        from opencord.service.state_store import StateStore
+
+        store = StateStore(
+            path=tmp_path / "state.json", legacy_sessions_path=None
+        )
+        asyncio.run(store.set_section("allowed_users", ["999"]))
+        access = AccessService(store=store)
+
+        service = self._service(
+            fake_sender,
+            logger,
+            config,
+            FakeOpenCode(),
+            allowed=frozenset({MOCK_USER_ID}),
+            access=access,
+        )
+
+        asyncio.run(service.handle_message(sample_message))
+
+        assert fake_sender.sent == []
+
+    def test_handle_message_should_allow_when_access_list_is_empty(
+        self, sample_message, fake_sender, logger, config, tmp_path
+    ):
+        """An empty stored list and fallback keeps the bot open."""
+
+        from opencord.service.access_service import AccessService
+        from opencord.service.state_store import StateStore
+
+        store = StateStore(
+            path=tmp_path / "state.json", legacy_sessions_path=None
+        )
+
+        service = self._service(
+            fake_sender,
+            logger,
+            config,
+            FakeOpenCode(),
+            access=AccessService(store=store),
         )
 
         asyncio.run(service.handle_message(sample_message))

@@ -520,3 +520,76 @@ class TestDiscordAdapter:
             await adapter.stop()
 
         asyncio.run(scenario())
+
+    def test_start_should_build_command_tree_with_registrar(
+        self, logger, monkeypatch
+    ):
+        """A registrar builds one tree and receives it before connecting."""
+
+        class FakeTree:
+            """Stand-in for the command tree wrapper."""
+
+            def __init__(self, client=None, tree=None):
+                self.client = client
+                self.deployed = []
+
+            async def deploy(self, guild_id=None):
+                self.deployed.append(guild_id)
+                return 4
+
+            async def undeploy(self, guild_id=None):
+                return 2
+
+        fake_discord = SimpleNamespace(
+            Client=FakeClient,
+            Intents=SimpleNamespace(default=lambda: SimpleNamespace()),
+        )
+        monkeypatch.setattr(client.discord_adapter, "discord", fake_discord)
+        monkeypatch.setattr(client.discord_adapter, "CommandTree", FakeTree)
+        registered = []
+        adapter = DiscordAdapter(
+            "token",
+            AsyncMock(),
+            logger,
+            command_registrar=lambda tree: registered.append(tree) or 1,
+        )
+
+        async def scenario():
+            await adapter.start()
+            assert adapter.commands is registered[0]
+            assert await adapter.deploy_commands("123456789012345678") == 4
+            assert await adapter.undeploy_commands() == 2
+            await adapter.stop()
+
+        asyncio.run(scenario())
+
+        assert len(registered) == 1
+        assert registered[0].client is adapter._client
+
+    def test_start_should_skip_commands_without_registrar(self, logger, monkeypatch):
+        """Without a registrar the adapter holds no command tree."""
+
+        fake_discord = SimpleNamespace(
+            Client=FakeClient,
+            Intents=SimpleNamespace(default=lambda: SimpleNamespace()),
+        )
+        monkeypatch.setattr(client.discord_adapter, "discord", fake_discord)
+        adapter = DiscordAdapter("token", AsyncMock(), logger)
+
+        async def scenario():
+            await adapter.start()
+            assert adapter.commands is None
+            await adapter.stop()
+
+        asyncio.run(scenario())
+
+    def test_deploy_commands_should_raise_without_tree(self, logger):
+        """Publishing before a tree exists is a clear adapter error."""
+
+        adapter = DiscordAdapter("token", AsyncMock(), logger)
+
+        with pytest.raises(DiscordAdapterError):
+            asyncio.run(adapter.deploy_commands())
+
+        with pytest.raises(DiscordAdapterError):
+            asyncio.run(adapter.undeploy_commands())

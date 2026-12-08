@@ -10,6 +10,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable
 import discord
 
 from opencord.client.base_adapter import BaseAdapter
+from opencord.client.discord_commands import CommandTree
 from opencord.common.common_helpers import truncate_for_log
 from opencord.common.common_constants import THREAD_HISTORY_LIMIT
 from opencord.common.exceptions import DiscordAdapterError
@@ -28,6 +29,7 @@ class DiscordAdapter(BaseAdapter):
         on_cancel: Callable[[str], Awaitable[None]] | None = None,
         on_permission: Callable[[str, str, str], Awaitable[None]] | None = None,
         on_wait: Callable[[str], Awaitable[None]] | None = None,
+        command_registrar: Callable[[CommandTree], int] | None = None,
     ) -> None:
         self._token = token
         self._on_message = on_message
@@ -35,7 +37,9 @@ class DiscordAdapter(BaseAdapter):
         self._on_cancel = on_cancel
         self._on_permission = on_permission
         self._on_wait = on_wait
+        self._command_registrar = command_registrar
         self._client: discord.Client | None = None
+        self._commands: CommandTree | None = None
         self._task: asyncio.Task[None] | None = None
         self._ready = asyncio.Event()
         self._views: dict[str, Any] = {}
@@ -48,12 +52,35 @@ class DiscordAdapter(BaseAdapter):
             return str(self._client.user.id)
         return ""
 
+    @property
+    def commands(self) -> CommandTree | None:
+        """Return the command tree, or None when no registrar was supplied."""
+
+        return self._commands
+
+    async def deploy_commands(self, guild_id: str | int | None = None) -> int:
+        """Publish slash commands globally or to one guild."""
+
+        if self._commands is None:
+            raise DiscordAdapterError("Command tree is not available")
+        return await self._commands.deploy(guild_id)
+
+    async def undeploy_commands(self, guild_id: str | int | None = None) -> int:
+        """Remove published slash commands globally or from one guild."""
+
+        if self._commands is None:
+            raise DiscordAdapterError("Command tree is not available")
+        return await self._commands.undeploy(guild_id)
+
     async def start(self) -> None:
         """Connect the Discord bot and wait until it is ready."""
 
         intents = discord.Intents.default()
         intents.message_content = True
         self._client = discord.Client(intents=intents)
+        if self._command_registrar is not None:
+            self._commands = CommandTree(client=self._client)
+            self._command_registrar(self._commands)
         self._client.event(self.on_ready)
         self._client.event(self.on_message)
         self._task = asyncio.create_task(self._client.start(self._token))

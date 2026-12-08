@@ -6,14 +6,21 @@ import asyncio
 import logging
 
 from opencord.client.discord_adapter import DiscordAdapter
+from opencord.client.discord_commands import (
+    CommandContext,
+    CommandTree,
+    register_commands,
+)
 from opencord.client.opencode_adapter import OpenCodeAdapter
 from opencord.common.common_constants import ACTIVITY_REFRESH_SECONDS
 from opencord.common.logger import get_log_tail
 from opencord.configuration.config_reader import Config
+from opencord.service.access_service import AccessService
 from opencord.service.activity_service import ActivityMonitor
 from opencord.service.discord_service import DiscordService
 from opencord.service.message_service import MessageService
 from opencord.service.opencode_service import OpenCodeService
+from opencord.service.state_store import StateStore
 
 
 class GatewayService:
@@ -28,6 +35,8 @@ class GatewayService:
         self.discord_service: DiscordService | None = None
         self.opencode_service: OpenCodeService | None = None
         self.activity: ActivityMonitor | None = None
+        self.state_store: StateStore | None = None
+        self.access_service: AccessService | None = None
 
     @property
     def is_running(self) -> bool:
@@ -38,6 +47,13 @@ class GatewayService:
     async def initialize(self) -> None:
         """Construct adapters and services with injected dependencies."""
 
+        self.state_store = StateStore(logger=self._logger)
+        await self.state_store.load()
+        self.access_service = AccessService(
+            store=self.state_store,
+            fallback=self._config.discord.allowed_users,
+            logger=self._logger,
+        )
         self.opencode_adapter = OpenCodeAdapter(
             executable=self._config.opencode.executable,
             working_directory=self._config.opencode.working_directory,
@@ -72,6 +88,7 @@ class GatewayService:
             allowed_users=self._config.discord.allowed_users,
             activity=self.activity,
             model=self._model_name(self._config.opencode.primary_model),
+            access=self.access_service,
         )
         self.discord_adapter = DiscordAdapter(
             token=self._config.discord.bot_token,
@@ -80,7 +97,14 @@ class GatewayService:
             on_cancel=self.cancel,
             on_permission=self.reply_permission,
             on_wait=self.request_wait,
+            command_registrar=self._register_commands,
         )
+
+    def _register_commands(self, tree: CommandTree) -> int:
+        """Register slash commands on a command tree."""
+
+        context = CommandContext(access=self.access_service)
+        return register_commands(tree, context)
 
     async def _recent_activity(self, key: str, limit: int) -> list[str]:
         """Return OpenCode activity lines for a conversation."""

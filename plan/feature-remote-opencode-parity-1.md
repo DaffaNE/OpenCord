@@ -110,8 +110,8 @@ Ranks are execution order. Effort scale: S = under one day, M = one to three day
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-011 | Create `opencord/service/state_store.py` with a `StateStore` class. Persist JSON with an async lock, temp file, and `os.replace`. Top-level keys: `projects`, `bindings`, `thread_sessions`, `worktree_mappings`, `queue_settings`, `passthrough`, `channel_models`, `allowed_users`, `port_range`. Default path `state.json`. Import existing `sessions.json` entries into `thread_sessions` on first load. Add `tests/test_state_store.py`. | | |
-| TASK-012 | Create `opencord/client/discord_commands.py` with a `CommandTree` wrapper around `discord.app_commands.CommandTree`. Add `sync`, `deploy`, and `undeploy`. Wire the tree in `opencord/client/discord_adapter.py` and `opencord/service/gateway_service.py`. Keep `on_message` unchanged. Add `tests/test_commands.py`. | | |
+| TASK-011 | Create `opencord/service/state_store.py` with a `StateStore` class. Persist JSON with an async lock, temp file, and `os.replace`. Top-level keys: `projects`, `bindings`, `thread_sessions`, `worktree_mappings`, `queue_settings`, `passthrough`, `channel_models`, `allowed_users`, `port_range`. Default path `state.json`. Import existing `sessions.json` entries into `thread_sessions` on first load. Add `tests/test_state_store.py`. | Yes | 2026-12-07 |
+| TASK-012 | Create `opencord/client/discord_commands.py` with a `CommandTree` wrapper around `discord.app_commands.CommandTree`. Add `sync`, `deploy`, and `undeploy`. Wire the tree in `opencord/client/discord_adapter.py` and `opencord/service/gateway_service.py`. Keep `on_message` unchanged. Add `tests/test_commands.py`. | Yes | 2026-12-07 |
 
 ### Implementation Phase 3
 
@@ -131,9 +131,9 @@ Ranks are execution order. Effort scale: S = under one day, M = one to three day
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-018 | Add `/allow add|remove|list`. Require a non-empty allowlist before the command is usable. Block removing the last user. Use ephemeral replies. Read the effective allowlist from `StateStore` first, then the environment. | | |
-| TASK-019 | Create `opencord/setup/wizard.py`. Prompt for bot token, client ID, guild ID, owner user ID, working directory, and executable path. Write `.env` and validate with `ConfigReader`. Print the Discord invite URL. Never print the token back. | | |
-| TASK-020 | Add CLI subcommands `start`, `setup`, `deploy`, `undeploy`, and `config` with `argparse` in `opencord/main.py`. Keep `python -m opencord` equivalent to `start`. `config` prints resolved settings with secrets redacted. | | |
+| TASK-018 | Add `/allow add|remove|list`. Require a non-empty allowlist before the command is usable. Block removing the last user. Use ephemeral replies. Read the effective allowlist from `StateStore` first, then the environment. | Yes | 2026-12-07 |
+| TASK-019 | Create `opencord/setup/wizard.py`. Prompt for bot token, client ID, guild ID, owner user ID, working directory, and executable path. Write `.env` and validate with `ConfigReader`. Print the Discord invite URL. Never print the token back. | Yes | 2026-12-07 |
+| TASK-020 | Add CLI subcommands `start`, `setup`, `deploy`, `undeploy`, and `config` with `argparse` in `opencord/main.py`. Keep `python -m opencord` equivalent to `start`. `config` prints resolved settings with secrets redacted. | Yes | 2026-12-07 |
 
 ### Implementation Phase 5
 

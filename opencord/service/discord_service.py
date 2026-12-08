@@ -17,6 +17,7 @@ from opencord.common.common_constants import (
 from opencord.common.common_helpers import build_session_key
 from opencord.common.log_tail import reset_log_key, set_log_key
 from opencord.models.message import Message
+from opencord.service.access_service import AccessService
 from opencord.service.activity_service import ActivityMonitor
 from opencord.service.message_service import MessageService
 from opencord.service.opencode_service import OpenCodeService
@@ -34,12 +35,14 @@ class DiscordService:
         allowed_users: frozenset[str] = frozenset(),
         activity: ActivityMonitor | None = None,
         model: str = "",
+        access: AccessService | None = None,
     ) -> None:
         self._messages = message_service
         self._opencode = opencode_service
         self._sender = sender
         self._logger = logger
         self._allowed_users = allowed_users
+        self._access = access
         self._activity = activity
         self._model = model
         self._locks: dict[str, asyncio.Lock] = {}
@@ -50,7 +53,7 @@ class DiscordService:
     async def handle_message(self, message: Message) -> None:
         """Process an incoming message when it is a valid trigger."""
 
-        if not self._should_handle(message):
+        if not await self._should_handle(message):
             return
         inquiry = self._messages.normalize(message)
         if not inquiry:
@@ -202,11 +205,13 @@ class DiscordService:
             return message.session_key
         return build_session_key(False, target)
 
-    def _should_handle(self, message: Message) -> bool:
+    async def _should_handle(self, message: Message) -> bool:
         """Return True for DMs and explicit mentions from allowed users."""
 
         if not message.is_dm and not message.mentions_bot:
             return False
+        if self._access is not None:
+            return await self._access.is_allowed(message.author_id)
         if self._allowed_users and message.author_id not in self._allowed_users:
             return False
         return True

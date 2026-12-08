@@ -52,7 +52,14 @@ bot.
 
 ### 4. Create the environment file
 
-Copy `.env.example` to `.env`.
+Run the setup wizard to answer a few prompts. It writes `.env`, checks the
+result, and prints the invite URL:
+
+```bash
+opencord setup
+```
+
+To write the file by hand, copy `.env.example` to `.env`.
 
 Windows:
 
@@ -79,17 +86,13 @@ folder you want the bot to edit.
 ### 5. Start the bot
 
 ```bash
-python -m opencord
+opencord start
 ```
+
+A bare `opencord` command or `python -m opencord` also starts the gateway.
 
 On Windows you can also run `run.bat` or `python scripts\run.py`. Stop the bot
 with `Ctrl+C`. Shutdown is graceful.
-
-You can also call the installed command:
-
-```bash
-opencord
-```
 
 ### Run with Docker
 
@@ -222,17 +225,32 @@ cost line. The line is omitted when no values are reported.
 
 ## Commands
 
-This release uses mentions, DMs, and buttons. Slash commands arrive in a later
-release.
+### Discord
 
 | Command | Where | Action |
 | --- | --- | --- |
 | `@OpenCord <prompt>` | Server channel | Start a run and open a thread. |
 | `<any message>` | Direct message | Start a run in the DM. |
 | `<any message>` | Thread | Continue the conversation. |
+| `/allow add <user_id>` | Server channel | Allow one user to use the bot. |
+| `/allow remove <user_id>` | Server channel | Remove a user. The last user cannot be removed. |
+| `/allow list` | Server channel | Show the effective allowlist. |
 | **Cancel** | Activity card | Stop the current run. |
 | **Write it myself** | Activity card | Pause the run and take over. |
 | Permission buttons | Activity card | Approve or reject one OpenCode request. |
+
+`/allow` refuses to run while the allowlist is empty. Set
+`DISCORD_ALLOWED_USERS` first so the bot knows who may manage it.
+
+### Terminal
+
+| Command | Action |
+| --- | --- |
+| `opencord` or `opencord start` | Start the gateway. |
+| `opencord setup` | Run the interactive setup wizard. |
+| `opencord config` | Print resolved settings with the bot token redacted. |
+| `opencord deploy [--guild ID]` | Publish slash commands. Global by default. |
+| `opencord undeploy [--guild ID]` | Remove published slash commands. |
 
 ## Troubleshooting
 
@@ -272,10 +290,11 @@ and an atomic replace, so two conversations cannot corrupt the file.
 ```text
 OpenCord/
 ├── opencord/
-│   ├── main.py                  Entry point, config load, signal handling
+│   ├── main.py                  CLI subcommands, config load, signal handling
 │   ├── gateway.py               Small compatibility wrapper
 │   ├── client/
 │   │   ├── base_adapter.py      Protocols shared by the adapters
+│   │   ├── discord_commands.py  Slash command tree and /allow group
 │   │   ├── discord_adapter.py   Discord client, embeds, buttons, reactions
 │   │   └── opencode_adapter.py  OpenCode CLI subprocess and event parsing
 │   ├── configuration/
@@ -286,7 +305,11 @@ OpenCord/
 │   │   ├── discord_service.py   Triggers, locks, reactions, card lifecycle
 │   │   ├── message_service.py   Normalization, formatting, chunking
 │   │   ├── opencode_service.py  Sessions, fallback, reply extraction
-│   │   └── activity_service.py  Card state and refresh timer
+│   │   ├── activity_service.py  Card state and refresh timer
+│   │   ├── state_store.py       Shared JSON state with atomic writes
+│   │   └── access_service.py    Allowlist resolution and mutation
+│   ├── setup/
+│   │   └── wizard.py            Interactive .env setup
 │   ├── common/
 │   │   ├── common_constants.py  Shared values and Discord prompt text
 │   │   ├── common_helpers.py    Env, proxy, permissions, branch, chunking

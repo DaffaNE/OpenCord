@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Shared JSON state store (`state.json`) with an async lock, atomic replace, and
+  import of legacy `sessions.json` thread sessions on first load.
+- Slash command tree with `sync`, `deploy`, and `undeploy`, plus `opencord
+  deploy` and `opencord undeploy` CLI commands.
+- `/allow add`, `/allow remove`, and `/allow list` slash commands with ephemeral
+  replies. The last allowed user cannot be removed.
+- Interactive setup wizard that writes `.env`, validates the result, and prints
+  the Discord invite URL without echoing the token.
+- CLI subcommands `start`, `setup`, `config`, `deploy`, and `undeploy`. A bare
+  `python -m opencord` still starts the gateway.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added

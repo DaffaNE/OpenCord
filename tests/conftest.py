@@ -163,6 +163,10 @@ def config_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("DISCORD_BOT_TOKEN", "test-token-value")
     monkeypatch.setenv("DISCORD_ALLOWED_USERS", "")
     monkeypatch.setenv("OPENCORD_WORKING_DIRECTORY", str(tmp_path))
+    monkeypatch.setenv("OPENCORD_STATE", str(tmp_path / "state.json"))
+    monkeypatch.setenv(
+        "OPENCORD_LEGACY_SESSIONS", str(tmp_path / "sessions.json")
+    )
     path = tmp_path / "config.yaml"
     path.write_text(CONFIG_TEMPLATE, encoding="utf-8")
     return path

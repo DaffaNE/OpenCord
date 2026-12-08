@@ -1,7 +1,9 @@
 """CLI entry point and public gateway alias tests."""
 
 import asyncio
+import json
 import runpy
+from types import SimpleNamespace
 
 import pytest
 
@@ -59,7 +61,7 @@ def test_main_should_exit_when_configuration_is_invalid(monkeypatch):
     monkeypatch.setattr(main_module, "Console", FakeConsole)
 
     with pytest.raises(SystemExit) as exc:
-        main_module.main()
+        main_module.main(["start"])
 
     assert exc.value.code == 2
 
@@ -125,7 +127,117 @@ def test_main_should_finish_cleanly_with_valid_config(config, logger, monkeypatc
     monkeypatch.setattr(main_module.asyncio, "run", consume)
 
     with pytest.raises(SystemExit) as exc:
-        main_module.main()
+        main_module.main(["start"])
 
     assert exc.value.code == 0
     assert any("stopped cleanly" in text for text, _ in console.messages)
+
+
+def test_parser_should_allow_no_subcommand():
+    """No subcommand means ``start`` and does not raise."""
+
+    import opencord.main as main_module
+
+    args = main_module.build_parser().parse_args([])
+
+    assert args.command is None
+
+
+def test_main_should_default_to_start(monkeypatch):
+    """No subcommand dispatches to the start handler."""
+
+    import opencord.main as main_module
+
+    called = []
+    monkeypatch.setattr(main_module, "Console", lambda: FakeConsole())
+    monkeypatch.setattr(main_module, "_start", lambda console: called.append(True))
+
+    main_module.main([])
+
+    assert called == [True]
+
+
+def test_config_payload_should_redact_token(config):
+    """Resolved settings hide the bot token."""
+
+    import opencord.main as main_module
+
+    payload = main_module._config_payload(config)
+
+    assert payload["discord"]["bot_token"] == "***"
+    assert "test-token-value" not in json.dumps(payload)
+
+
+def test_config_command_should_print_redacted_settings(config, monkeypatch):
+    """The config command prints JSON without the bot token."""
+
+    import opencord.main as main_module
+
+    console = FakeConsole()
+    monkeypatch.setattr(main_module, "Console", lambda: console)
+    monkeypatch.setattr(main_module, "load_dotenv", lambda: None)
+    monkeypatch.setattr(
+        main_module,
+        "ConfigReader",
+        lambda path=None: SimpleNamespace(load=lambda: config),
+    )
+
+    main_module.main(["config"])
+
+    joined = "\n".join(text for text, _ in console.messages)
+    assert "***" in joined
+    assert "test-token-value" not in joined
+
+
+def test_setup_command_should_run_wizard(monkeypatch):
+    """The setup command calls the wizard and prints the invite URL."""
+
+    import opencord.main as main_module
+
+    console = FakeConsole()
+    calls = []
+
+    def fake_wizard(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(invite_url="https://example.test/invite")
+
+    monkeypatch.setattr(main_module, "Console", lambda: console)
+    monkeypatch.setattr(main_module, "run_wizard", fake_wizard)
+
+    main_module.main(["setup"])
+
+    assert calls and "echo" in calls[0]
+    joined = "\n".join(text for text, _ in console.messages)
+    assert "https://example.test/invite" in joined
+
+
+def test_deploy_command_should_publish_and_exit(config, logger, monkeypatch):
+    """The deploy command reports how many commands Discord accepted."""
+
+    import opencord.main as main_module
+
+    console = FakeConsole()
+    seen = []
+
+    async def fake_publish(config_obj, log, guild_id, remove):
+        seen.append((guild_id, remove))
+        return 2
+
+    monkeypatch.setattr(main_module, "Console", lambda: console)
+    monkeypatch.setattr(main_module, "load_dotenv", lambda: None)
+    monkeypatch.setattr(
+        main_module,
+        "ConfigReader",
+        lambda path=None: SimpleNamespace(load=lambda: config),
+    )
+    monkeypatch.setattr(main_module, "configure_logging", lambda **kwargs: logger)
+    monkeypatch.setattr(main_module, "register_secret", lambda token: None)
+    monkeypatch.setattr(main_module, "_publish", fake_publish)
+
+    with pytest.raises(SystemExit) as exc:
+        main_module.main(["deploy", "--guild", "123456789012345678"])
+
+    assert exc.value.code == 0
+    assert seen == [("123456789012345678", False)]
+    joined = "\n".join(text for text, _ in console.messages)
+    assert "Published 2 command(s)" in joined

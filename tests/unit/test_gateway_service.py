@@ -31,6 +31,37 @@ class TestGatewayService:
         assert isinstance(gateway.discord_adapter, DiscordAdapter)
         assert gateway.discord_service is not None
 
+    def test_initialize_should_create_state_and_access_services(self, config, logger):
+        """Initialization loads state and shares the allowlist service."""
+
+        gateway = GatewayService(config, logger)
+
+        asyncio.run(gateway.initialize())
+
+        assert gateway.state_store is not None
+        assert gateway.state_store.is_loaded is True
+        assert gateway.access_service is not None
+        assert gateway.discord_service._access is gateway.access_service
+
+    def test_register_commands_should_add_allow_group(self, config, logger):
+        """The gateway registers the allow group on the command tree."""
+
+        added = []
+
+        class FakeTree:
+            """Minimal command tree recorder."""
+
+            def add_command(self, command):
+                added.append(command)
+
+        gateway = GatewayService(config, logger)
+        asyncio.run(gateway.initialize())
+
+        count = gateway._register_commands(FakeTree())
+
+        assert count == 1
+        assert added[0].name == "allow"
+
     def test_start_and_stop_should_toggle_running_state(
         self, config, logger, monkeypatch
     ):
